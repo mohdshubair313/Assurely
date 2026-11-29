@@ -29,9 +29,9 @@ export default function CoverageObservatory() {
         <div className={styles.sceneCaption}><span className={styles.sceneDot} /> A HOME. A POLICY. THE SPACE BETWEEN.</div>
         <CoverageScene phase={phase} rotation={rotation} instant={instant} onRotationChange={setRotation} onStatusChange={setSceneStatus} />
         <div className={styles.modelControls}><span>{sceneStatus === "ready" ? <>Drag with a mouse to explore.<br />Use the controls on any device.</> : sceneStatus === "fallback" ? <>Explore the illustrated chapters below.<br />3D isn’t available in this browser.</> : <>The scene loads as you reach it.<br />You can explore every chapter below.</>}</span><div className={styles.rotationButtons}>
-          <Button disabled={sceneStatus !== "ready"} variant="inverse-solid" appearance="outline" size="lg" shape="pill" iconOnly aria-label="Rotate model left" onClick={() => setRotation(value => Math.max(-0.85, value - 0.3))}><span className={styles.leftArrow}><Glyph name="arrow" size={18} /></span></Button>
-          <Button disabled={sceneStatus !== "ready"} variant="inverse-solid" appearance="outline" size="lg" shape="pill" iconOnly aria-label="Reset model view" onClick={() => setRotation(0)}><Glyph name="compare" size={18} /></Button>
-          <Button disabled={sceneStatus !== "ready"} variant="inverse-solid" appearance="outline" size="lg" shape="pill" iconOnly aria-label="Rotate model right" onClick={() => setRotation(value => Math.min(0.85, value + 0.3))}><Glyph name="arrow" size={18} /></Button>
+          <Button disabled={sceneStatus !== "ready"} variant="inverse-solid" appearance="outline" size="xl" shape="pill" iconOnly aria-label="Rotate model left" onClick={() => setRotation(value => Math.max(-0.85, value - 0.3))}><span className={styles.leftArrow}><Glyph name="arrow" size={18} /></span></Button>
+          <Button disabled={sceneStatus !== "ready"} variant="inverse-solid" appearance="outline" size="xl" shape="pill" iconOnly aria-label="Reset model view" onClick={() => setRotation(0)}><Glyph name="compare" size={18} /></Button>
+          <Button disabled={sceneStatus !== "ready"} variant="inverse-solid" appearance="outline" size="xl" shape="pill" iconOnly aria-label="Rotate model right" onClick={() => setRotation(value => Math.min(0.85, value + 0.3))}><Glyph name="arrow" size={18} /></Button>
         </div></div>
       </div>
       <div className={styles.storyColumn}>

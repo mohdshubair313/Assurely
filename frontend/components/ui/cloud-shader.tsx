@@ -179,11 +179,13 @@ export function CloudShader({ className, children, speed = 1, count = 6, cloudCo
       if (last) elapsed += Math.min((now - last) / 1000, .1) * Math.max(0, finite(params.current.speed, 1));
       last = now;
       // A slow atmosphere needs only 30 draws per second, at a capped resolution.
-      if (now - lastDraw >= 1000 / 30) { render(); lastDraw = now; }
+      const interval = 1000 / 30;
+      const sinceDraw = now - lastDraw;
+      if (sinceDraw >= interval) { render(); lastDraw = now - sinceDraw % interval; }
       frame = requestAnimationFrame(draw);
     };
     const sync = () => {
-      cancelAnimationFrame(frame); frame = 0; last = 0;
+      cancelAnimationFrame(frame); frame = 0; last = 0; lastDraw = 0;
       const playing = canPlay(); host.dataset.cloudPlaying = String(playing);
       if (visible && !document.hidden) render();
       if (playing) frame = requestAnimationFrame(draw);

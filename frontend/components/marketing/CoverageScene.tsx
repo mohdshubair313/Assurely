@@ -171,7 +171,7 @@ export default function CoverageScene({ phase, rotation, instant, onRotationChan
         let startRotations = moving.map(object => object.rotation.clone());
         let targets = moving.map(object => object.position.clone());
         let targetRotations = moving.map(object => object.rotation.clone());
-        const render = (resizeFrame = false) => { if (!cancelled && (visible || resizeFrame) && document.visibilityState !== "hidden") renderer!.render(scene, camera); };
+        const render = () => { if (!cancelled && visible && document.visibilityState !== "hidden") renderer!.render(scene, camera); };
         function easeStep(t: number) {
           const curve = (u: number, p1: number, p2: number) => 3 * (1 - u) ** 2 * u * p1 + 3 * (1 - u) * u ** 2 * p2 + u ** 3;
           let lo = 0, hi = 1;
@@ -181,7 +181,7 @@ export default function CoverageScene({ phase, rotation, instant, onRotationChan
         function stopLoop() { renderer!.setAnimationLoop(null); }
         function frame() {
           if (!visible || document.visibilityState === "hidden") { stopLoop(); return; }
-          const t = preference.matches ? 1 : Math.min((performance.now() - transitionStart) / 900, 1);
+          const t = preference.matches ? 1 : Math.min((performance.now() - transitionStart) / 650, 1);
           const amount = easeStep(t);
           moving.forEach((object, i) => {
             object.position.lerpVectors(startPositions[i], targets[i], amount);
@@ -216,7 +216,7 @@ export default function CoverageScene({ phase, rotation, instant, onRotationChan
           if (!width || !height) return;
           renderer!.setSize(width, height, false); camera.aspect = width / height;
           const scale = Math.max(1, 1.22 / camera.aspect);
-          camera.position.set(5.1 * scale, 4 * scale, 7.1 * scale); camera.lookAt(0, 0.95, 0); camera.updateProjectionMatrix(); render(true);
+          camera.position.set(5.1 * scale, 4 * scale, 7.1 * scale); camera.lookAt(0, 0.95, 0); camera.updateProjectionMatrix(); render();
         };
         const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(element!);
         visibilityUpdate = () => { if (!visible || document.visibilityState === "hidden") stopLoop(); else if (!settled) renderer!.setAnimationLoop(frame); else render(); };
