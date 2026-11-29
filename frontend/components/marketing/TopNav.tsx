@@ -8,7 +8,7 @@ import AccountMenu from "@/components/auth/AccountMenu";
 import styles from "./CelestialHero.module.css";
 const links = [
   ["How it works", "/#how-it-works"],
-  ["What we compare", "/comparison"],
+  ["What we compare", "/#what-we-compare"],
   ["Policy decoder", "/#policy-decoder"],
   ["Audit trail", "/#trust"],
   ["FAQ", "/#faq"],
@@ -17,7 +17,7 @@ export default function TopNav() {
   const [open, setOpen] = useState(false);
   const celestial = usePathname() === "/";
   return <header className={celestial ? styles.header : "reference-nav"} onKeyDown={(event) => {
-    if (event.key === "Escape") {
+    if (open && event.key === "Escape") {
       setOpen(false);
       event.currentTarget.querySelector<HTMLButtonElement>("[aria-controls='mobile-navigation']")?.focus();
     }

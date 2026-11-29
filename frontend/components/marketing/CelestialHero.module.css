@@ -45,8 +45,8 @@
 .brandIcon { display: grid; place-items: center; }
 .links { display: flex; align-items: center; gap: 26px; padding: 12px 26px; border: 1px solid #ffefd51c; border-radius: 999px; background: #0c33775c; font-size: 12px; }
 .navActions { display: flex; align-items: center; gap: 18px; font-size: 12px; }
-.navActions :global(.theme-toggle) { color: #fff0cf; border-color: #ffefd54d; width: 36px; height: 36px; }
-.navCta { background: #fff0cf; color: #173565; border-radius: 999px; padding: 11px 19px; font-weight: 600; white-space: nowrap; }
+.navActions :global(.theme-toggle) { color: #fff0cf; border-color: #ffefd54d; width: 44px; height: 44px; flex-shrink: 0; }
+.navCta { display: inline-flex; align-items: center; min-height: 44px; background: #fff0cf; color: #173565; border-radius: 999px; padding: 11px 19px; font-weight: 600; white-space: nowrap; }
 .menuButton { display: none; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid #ffefd54d; border-radius: 50%; background: #0c3377; color: #fff0cf; cursor: pointer; touch-action: manipulation; }
 .mobileMenu { margin: 0 20px; padding: 20px; display: grid; gap: 6px; border: 1px solid #ffefd53d; border-radius: 18px; background: #0c2c62; box-shadow: 0 16px 32px #00102c40; }
 .mobileMenu a { display: flex; align-items: center; min-height: 44px; padding-inline: 10px; border-radius: 8px; font-size: 14px; }
@@ -76,12 +76,12 @@
   .brand { font-size: 26px; }
   .navActions { gap: 10px; }
   .navCta, .signIn { display: none; }
-  .copy { width: calc(100% - 36px); padding-block: 116px 45px; }
-  .eyebrow { font-size: 9px; letter-spacing: .08em; gap: 7px; margin-bottom: 23px; }
-  .hero .title { font-size: clamp(38px, 9.8vw, 57px); line-height: 1.09; }
+  .copy { width: calc(100% - 36px); padding-block: clamp(86px, 13svh, 106px) 38px; }
+  .eyebrow { font-size: 9px; letter-spacing: .08em; gap: 7px; margin-bottom: 14px; }
+  .hero .title { font-size: clamp(38px, 9.8vw, 57px); line-height: 1.09; margin-bottom: 16px; }
   .description { font-size: 14px; max-width: 320px; }
   .desktopBreak { display: none; }
-  .actions { gap: 10px; margin-top: 24px; }
+  .actions { gap: 10px; margin-top: 20px; }
   .primary, .secondary { min-height: 48px; font-size: 12px; gap: 12px; padding-inline: 19px; }
   .caption { font-size: 10px; }
   .sceneNote { display: none; }

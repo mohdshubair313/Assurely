@@ -9,7 +9,7 @@ export default function HeroSection() {
   return (
     <section className={styles.hero} aria-labelledby="hero-title">
       <div className={styles.art}>
-        <Image src={celestialStation} alt="" preload sizes="100vw" className={styles.image} />
+        <Image src={celestialStation} alt="" preload sizes="(max-width: 600px) calc(100vw - 16px), calc(100vw - 24px)" className={styles.image} />
         <HeroClouds />
       </div>
       <div className={styles.constellation} aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
@@ -19,9 +19,9 @@ export default function HeroSection() {
         <p className={styles.description}>Understand the fine print, explore the trade-offs,<br className={styles.desktopBreak} /> and find cover that fits your life.</p>
         <div className={styles.actions}>
           <Link className={styles.primary} href="/workspace">Find my cover <Glyph name="arrow" size={18} /></Link>
-          <Link className={styles.secondary} href="/#how-it-works">See how it works <span aria-hidden="true">↗</span></Link>
+          <Link className={styles.secondary} href="/#policy-decoder">Explore a sample <Glyph name="arrow" size={18} /></Link>
         </div>
-        <p className={styles.caption}>Your needs. Your pace. No pressure to buy.</p>
+        <p className={styles.caption}>Sign in to start a private case. No pressure to buy.</p>
       </div>
       <div className={styles.sceneNote} aria-hidden="true"><span /> A little clarity goes a long way.</div>
     </section>
