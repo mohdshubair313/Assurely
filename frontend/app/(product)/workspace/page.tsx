@@ -11,6 +11,7 @@ import PrivacyControls from "@/components/product/PrivacyControls";
 import styles from "./workspace.module.css";
 import EvidenceSources from "@/components/product/EvidenceSources";
 import SignOutControl from "@/components/auth/SignOutControl";
+import PrivatePolicyWorkspace from "@/components/product/PrivatePolicyWorkspace";
 
 function subscribeHash(callback: () => void) {
   window.addEventListener("hashchange", callback);
@@ -57,6 +58,7 @@ export default function Workspace() {
     <header className={styles.header}><div><p className={styles.eyebrow}>YOUR COVER, UNDERSTOOD</p>
       <h1>Your health-cover case.</h1><p>Ask a question, follow the review, and read the evidence when your report is released.</p></div>
       <div className={styles.actions}><Link href="/sign-in">Account access</Link><SignOutControl /></div></header>
+    <PrivatePolicyWorkspace />
     <div className={styles.grid}><div className={styles.panel}><h2>Start with your question</h2>
       <p>Messages are sent to the advisory service. Share only the health-cover details needed for your case.</p>
       <form onSubmit={event => { event.preventDefault(); void run(async ({ signal, commit }) => {

@@ -20,8 +20,15 @@ from app.models.db.user import User
 
 @lru_cache(maxsize=2)
 def _engine(url: str) -> Engine:
+    settings = get_settings()
+    if settings.database_access_mode == "workers_sync":
+        from app.db.workers_session import workers_engine
+
+        return workers_engine(url, ca_pem=settings.database_ca_pem.get_secret_value())
     parsed = make_url(checkpoint_conninfo(url)).set(drivername="postgresql+psycopg")
-    return create_engine(parsed, pool_pre_ping=True, pool_size=5, max_overflow=5,
+    return create_engine(parsed, pool_pre_ping=True,
+                         pool_size=settings.identity_pool_size,
+                         max_overflow=settings.identity_pool_overflow,
                          pool_timeout=5, hide_parameters=True,
                          connect_args={"connect_timeout": 5,
                                        "options": "-c statement_timeout=5000 -c lock_timeout=5000"})

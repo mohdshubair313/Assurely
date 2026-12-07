@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:private-policy": "tsc lib/private-policy-api.ts lib/private-policy-inputs.ts --outDir ../artifacts/private-policy-client --module commonjs --target ES2022 --skipLibCheck --strict && node --test tests/private-policy.test.cjs",
     "test:contracts": "tsc lib/api-contracts.ts lib/api-client.ts lib/intake.ts lib/human-review-attempt.ts lib/voice/case-contracts.ts --outDir ../artifacts/integration-client --module commonjs --target ES2022 --skipLibCheck --esModuleInterop && node --test tests/api-contracts.test.cjs tests/clerk-integration.test.cjs",
     "test:voice-media": "tsc lib/voice/controller.ts --outDir ../artifacts/voice-media --module commonjs --target ES2022 --skipLibCheck --strict && node --test tests/voice-media.test.cjs",
     "test:voice-development": "tsc lib/voice/api.ts lib/voice/case-api.ts lib/voice/caption-display.ts lib/voice/caption-lifecycle.ts lib/voice/binding-attempt.ts lib/voice/activity.ts lib/voice/activity-display.ts lib/voice/workspace-lifetime.ts --outDir ../artifacts/voice-next --module commonjs --target ES2022 --skipLibCheck --strict && node --test tests/voice-development.test.cjs tests/voice-case.test.cjs tests/voice-activity.test.cjs tests/voice-workspace.test.cjs"
@@ -19,23 +20,25 @@
     "clsx": "^2.1.1",
     "livekit-client": "2.23.0",
     "motion": "^14.2.0",
-    "next": "16.4.4",
+    "next": "16.4.5",
     "openid-client": "6.8.9",
     "radix-ui": "^1.8.1",
     "react": "19.2.8",
+    "react-aria-components": "^1.22.1",
     "react-dom": "19.2.8",
     "tailwind-merge": "^3.7.0",
     "three": "^0.186.1",
     "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.186.0",
     "eslint": "^9",
-    "eslint-config-next": "16.4.4",
+    "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

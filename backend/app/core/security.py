@@ -171,7 +171,7 @@ def optional_authenticated_user_id(
         if getattr(get_settings(), "auth_provider", "legacy_oidc") == "clerk":
             return require_authenticated_user_id(None)
         return None
-    return _verify_token(credentials)
+    return _internal_access(_verify_token(credentials))
 
 
 def require_authenticated_user_id(
@@ -185,7 +185,15 @@ def require_authenticated_user_id(
             detail="A verified bearer token is required.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return _verify_token(credentials)
+    return _internal_access(_verify_token(credentials))
+
+
+def _internal_access(user_id: uuid.UUID) -> uuid.UUID:
+    settings = get_settings()
+    if (getattr(settings, "deployment_mode", "public") == "internal_testing"
+            and "admin" not in server_roles(user_id)):
+        raise HTTPException(403, "Internal testing access is restricted.")
+    return user_id
 
 
 def require_matching_user_id(
@@ -212,6 +220,8 @@ def server_roles(user_id: uuid.UUID) -> frozenset[str]:
         ("policy_publisher", "policy_publisher_subjects"),
         ("human_advisor", "advisor_subjects"),
     ):
+        if getattr(settings, "deployment_mode", "public") == "internal_testing" and role != "admin":
+            continue
         try:
             allowed = {uuid.UUID(item) for item in getattr(settings, field, [])}
             tests = {uuid.UUID(item) for item in getattr(settings, "auth_test_subjects", [])}

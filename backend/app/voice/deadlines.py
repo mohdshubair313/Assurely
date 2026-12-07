@@ -6,6 +6,8 @@ connection is not proof that provider media ended, so reservations remain untouc
 
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -18,7 +20,8 @@ PENDING_PHASES = ("ready", "active", "reconciling")
 
 
 async def mark_expired_provider_calls(
-    factory: async_sessionmaker[AsyncSession], settings: Settings
+    factory: async_sessionmaker[AsyncSession], settings: Settings,
+    *, target: uuid.UUID | None = None,
 ) -> int:
     """Mark persisted, expired synthetic bindings for termination; never settle usage.
 
@@ -36,6 +39,7 @@ async def mark_expired_provider_calls(
                 .join(VoiceProviderCall, VoiceProviderCall.session_id == VoiceSession.id)
                 .join(VoiceEntitlement, VoiceEntitlement.user_id == VoiceSession.user_id)
                 .where(
+                    VoiceSession.id == target if target else True,
                     VoiceSession.provider == "vaani",
                     VoiceSession.source_mode == "synthetic-vaani",
                     VoiceSession.case_session_id.is_(None),

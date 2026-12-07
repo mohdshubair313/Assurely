@@ -4,11 +4,27 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 
 import uvicorn
 
+from app.core.config import get_settings
 from app.db.session import async_engine
 from app.ops.preflight import report
+
+
+def prepare_database_ca() -> None:
+    """Materialize the private CA for both asyncpg and libpq, with owner-only access."""
+    ca = get_settings().database_ca_pem.get_secret_value()
+    if ca:
+        import ssl
+
+        ssl.create_default_context(cadata=ca)
+        descriptor, filename = tempfile.mkstemp(prefix="assurely-ca-", suffix=".pem")
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(ca)
+        os.environ["PGSSLROOTCERT"] = filename
 
 
 async def checked_configuration() -> bool:
@@ -26,6 +42,7 @@ async def checked_configuration() -> bool:
 
 
 def main() -> None:
+    prepare_database_ca()
     if not asyncio.run(checked_configuration()):
         raise SystemExit(1)
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, access_log=False,

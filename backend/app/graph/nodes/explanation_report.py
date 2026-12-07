@@ -14,6 +14,29 @@ from app.graph.reviewed_report import reviewed_evidence
 from app.graph.state import SessionState
 from app.llm.fallback_chain import llm_call
 
+
+def render_private_policy_report(statements: list[dict], calculations: list[dict]) -> dict:
+    import re
+
+    claims = []
+    for statement in statements:
+        references = statement.get("references", [])
+        if not references or any(not reference.get("last_verified") for reference in references):
+            raise ValueError("Private policy claims require dated reviewed references")
+        if re.search(r"\b(?:rank|ranking|best|top)\b", statement["text"], re.IGNORECASE):
+            raise ValueError("Private policy explanation failed compliance checks")
+        safe_references = []
+        for reference in references:
+            if re.search(r"\b(?:rank|ranking|best|top)\b", reference["quote"], re.IGNORECASE):
+                raise ValueError("Quoted wording needs a compliant review representation")
+            safe_references.append({**reference, "url": (
+                f"/api/backend/customer-policies/{reference['policy_id']}/documents/"
+                f"{reference['document_id']}/file#page={reference['pdf_page']}"
+            )})
+        claims.append({"text": statement["text"], "sources": safe_references})
+    return {"explanation": "\n\n".join(claim["text"] for claim in claims),
+            "claims": claims, "calculations": calculations}
+
 logger = logging.getLogger(__name__)
 
 _SUPPORTED_LANGUAGES = {"en", "hi", "hi-en-mixed"}

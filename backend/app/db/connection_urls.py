@@ -1,5 +1,7 @@
 """Translate the asyncpg TLS option into libpq's equivalent without weakening it."""
 
+import os
+
 from sqlalchemy.engine import make_url
 
 
@@ -14,5 +16,5 @@ def checkpoint_conninfo(database_url: str) -> str:
             raise ValueError("Conflicting checkpoint TLS modes.")
         query["sslmode"] = ssl
         if ssl in {"verify-ca", "verify-full"}:
-            query.setdefault("sslrootcert", "system")
+            query.setdefault("sslrootcert", os.environ.get("PGSSLROOTCERT", "system"))
     return url.set(query=query).render_as_string(hide_password=False)

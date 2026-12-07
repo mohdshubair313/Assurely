@@ -50,7 +50,8 @@ async def durable_graph(*, setup: bool = False) -> AsyncIterator[Any]:
     from psycopg_pool import AsyncConnectionPool
 
     async with AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
-        conninfo=checkpoint_conninfo(get_settings().database_url), min_size=1, max_size=10,
+        conninfo=checkpoint_conninfo(get_settings().database_url), min_size=1,
+        max_size=get_settings().checkpoint_pool_size,
         check=AsyncConnectionPool.check_connection,
         timeout=15, kwargs={"autocommit": True, "row_factory": dict_row,
                             "prepare_threshold": 0}, open=False,

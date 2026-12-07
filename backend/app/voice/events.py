@@ -128,7 +128,10 @@ async def receive_event(
         return result is None
 
 
-async def process_events(factory: async_sessionmaker[AsyncSession], settings: Settings) -> int:
+async def process_events(
+    factory: async_sessionmaker[AsyncSession], settings: Settings,
+    *, target: uuid.UUID | None = None,
+) -> int:
     """Idempotent worker; lock entitlement -> session -> binding -> event in every path."""
     service = VoiceSessionService(factory, settings)
     async with factory() as db:
@@ -136,6 +139,9 @@ async def process_events(factory: async_sessionmaker[AsyncSession], settings: Se
             await db.execute(
                 select(VoiceProviderEvent.id, VoiceProviderEvent.room)
                 .where(
+                    VoiceProviderEvent.room.in_(
+                        select(VoiceProviderCall.room).where(VoiceProviderCall.session_id == target)
+                    ) if target else True,
                     or_(
                         VoiceProviderEvent.status == "received",
                         and_(

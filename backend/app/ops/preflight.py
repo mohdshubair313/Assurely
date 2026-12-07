@@ -49,15 +49,30 @@ def configuration_checks(settings: Settings) -> dict[str, bool]:
         valid_identity = False
     database = make_url(settings.database_url)
     redis = urlsplit(settings.redis_url)
+    internal = settings.deployment_mode == "internal_testing"
+    internal_closed = bool(settings.admin_subjects) and not any((
+        settings.policy_reviewer_subjects, settings.policy_publisher_subjects,
+        settings.advisor_subjects, settings.human_review_requests_enabled,
+        settings.advisor_webhook_url, settings.advisor_webhook_token.get_secret_value(),
+    ))
+    if internal:
+        try:
+            valid_roles = internal_closed and all(
+                str(UUID(value)) == value and value not in settings.auth_test_subjects
+                for value in settings.admin_subjects
+            ) and settings.auth_provider == "clerk"
+        except (ValueError, TypeError):
+            valid_roles = False
     return {
         "non_development": settings.environment in {"staging", "production"},
         "trusted_gateway_configured": len(settings.backend_gateway_token.get_secret_value()) >= 32,
         "identity_configured": valid_identity,
         "explicit_operator_roles": valid_roles,
-        "separate_review_and_publication_roles": bool(groups[0] and groups[1])
-        and not set(groups[0]) & set(groups[1]),
-        "advisor_destination_configured": _https(settings.advisor_webhook_url)
-        and bool(settings.advisor_webhook_token.get_secret_value()),
+        "separate_review_and_publication_roles": internal_closed if internal else (
+            bool(groups[0] and groups[1]) and not set(groups[0]) & set(groups[1])),
+        "advisor_destination_configured": internal_closed if internal else (
+            _https(settings.advisor_webhook_url)
+            and bool(settings.advisor_webhook_token.get_secret_value())),
         "provider_configured": any(
             (settings.groq_api_key, settings.gemini_api_key, settings.openrouter_api_key)
         ),

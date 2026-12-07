@@ -310,6 +310,71 @@ def test_stale_creating_lease_after_process_restart_does_not_retry(setup):
     assert provider.created == 0
 
 
+def test_scheduled_recovery_targets_session_without_replaying_create(setup, monkeypatch):
+    from app.voice import managed, scheduled
+
+    _, factory, settings, owner, provider, service = setup
+    monkeypatch.setattr(managed, "ManagedVoiceService", lambda *_: service)
+
+    async def run():
+        session, _ = await service.reserve(owner, uuid.uuid4())
+        first = await scheduled.recover_session(factory, settings, session.id)
+        assert first["next_at"] is not None
+        await scheduled.recover_session(factory, settings, session.id)
+        await scheduled.recover_session(factory, settings, session.id)
+        assert (await service.view(owner, session.id))["phase"] == "ready"
+
+    asyncio.run(run())
+    assert provider.created == 1 and provider.connected == 0
+
+
+def test_provider_result_cannot_overwrite_a_newer_same_phase_lease(setup):
+    engine, _, _, owner, provider, service = setup
+    create = provider.create
+
+    async def replace_lease(reference, cap):
+        result = await create(reference, cap)
+        with engine.begin() as db:
+            db.execute(update(VoiceManagedOperation).where(
+                VoiceManagedOperation.session_id == reference,
+            ).values(lease_until=datetime.now(UTC) + timedelta(minutes=2)))
+        return result
+
+    provider.create = replace_lease
+
+    async def run():
+        session, _ = await service.reserve(owner, uuid.uuid4())
+        await service.advance(owner, session.id)
+        async with service.factory() as db:
+            op = await db.get(VoiceManagedOperation, session.id)
+            assert op.phase == "creating" and op.encrypted_token is None
+
+    asyncio.run(run())
+
+
+def test_scheduler_discovery_is_paginated_and_runs_bounded_retention(setup):
+    from app.voice.scheduled import discover
+
+    _, factory, settings, owner, _, service = setup
+
+    async def run():
+        session, _ = await service.reserve(owner, uuid.uuid4())
+        cursor, found = None, []
+        for _ in range(20):
+            page = await discover(factory, settings, cursor)
+            assert len(page["sessions"]) <= 20
+            found.extend(page["sessions"])
+            if page["cursor"] is None:
+                break
+            cursor = uuid.UUID(page["cursor"])
+        else:
+            raise AssertionError("Synthetic discovery failed to finish")
+        assert str(session.id) in found
+        assert len(found) == len(set(found))
+
+    asyncio.run(run())
+
+
 def billing_event(setup, event="subscription.charged", stamp=None):
     _, _, settings, _, _, _ = setup
     now = int(datetime.now(UTC).timestamp())

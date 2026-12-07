@@ -190,7 +190,9 @@ class RecapService(ActivityRecapService):
         return {"deleted": True}
 
 
-async def prune_recaps(factory: async_sessionmaker[AsyncSession]) -> None:
+async def prune_recaps(
+    factory: async_sessionmaker[AsyncSession], *, limit: int | None = None,
+) -> None:
     async with factory() as db:
         active_consent = exists(
             select(ConsentRecord.id).where(
@@ -202,12 +204,14 @@ async def prune_recaps(factory: async_sessionmaker[AsyncSession]) -> None:
         )
         from sqlalchemy import func, or_
 
-        await db.execute(
-            update(VoiceRecap)
-            .where(
+        eligible = select(VoiceRecap.id).where(
                 VoiceRecap.encrypted_content.is_not(None),
                 or_(VoiceRecap.expires_at <= func.now(), ~active_consent),
-            )
+        ).order_by(VoiceRecap.expires_at, VoiceRecap.id)
+        if limit is not None:
+            eligible = eligible.limit(limit)
+        await db.execute(
+            update(VoiceRecap).where(VoiceRecap.id.in_(eligible))
             .values(encrypted_content=None)
         )
         await db.commit()

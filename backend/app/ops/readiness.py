@@ -20,6 +20,13 @@ async def dependencies_ready() -> bool:
             return compatible_schema(version, get_settings())
 
     async def redis_ready() -> bool:
+        from app.core.workers_context import workers_bindings
+
+        env = workers_bindings()
+        if env is not None:
+            from app.core.workers_quota import quota_request
+
+            return (await quota_request(env, "readiness", "health"))["ready"] is True
         redis = await get_redis_client()
         return redis is not None and bool(await redis.ping())
 

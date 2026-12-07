@@ -1,0 +1,10 @@
+{
+  "name": "assurely-voice-scheduler",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-04",
+  "durable_objects": {"bindings": [{"name": "RECOVERY", "class_name": "Recovery"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["Recovery"]}],
+  "triggers": {"crons": ["* * * * *"]},
+  "observability": {"enabled": false},
+  "vars": {"BACKEND_ORIGIN": "https://replace-with-owned-backend.example"}
+}

@@ -9,6 +9,7 @@ import { UUID, DIGEST, decisionRequest } from "@/lib/api-contracts";
 import { useCaseTask } from "@/hooks/use-case-task";
 import styles from "../workspace/workspace.module.css";
 import EvidenceSources from "@/components/product/EvidenceSources";
+import PrivatePolicyReviewPanel from "@/components/product/PrivatePolicyReviewPanel";
 
 export default function Advisor() {
   const [session, setSession] = useState("");
@@ -39,6 +40,7 @@ export default function Advisor() {
     <p className={styles.eyebrow}>INDEPENDENT REVIEW</p><h1>Advisor workspace.</h1>
     <p>Review the exact report and scenario before recording a decision. Access requires an authorized advisor account.</p>
     </div><Link href="/sign-in">Sign in</Link></header>
+    <div className={styles.panel}><PrivatePolicyReviewPanel /></div>
     <div className={styles.grid}><div className={styles.panel}><h2>Find the report</h2>
       <label htmlFor="advisor-case">Case identifier</label><Input id="advisor-case" size="md" disabled={busy} value={session} onChange={e => { setSession(e.target.value); setReview(null); }} />
       <Button variant="primary" appearance="outline" size="md" disabled={busy || !UUID.test(session)} onClick={() => void run(async ({ signal, commit }) => {

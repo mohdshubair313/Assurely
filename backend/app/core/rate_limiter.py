@@ -116,6 +116,13 @@ class RateLimiter:
         settings = get_settings()
         max_cpm = settings.rate_limit_calls_per_minute
 
+        from app.core.workers_context import workers_bindings
+
+        env = workers_bindings()
+        if env is not None:
+            await self._workers_quota(env, session_id, "call")
+            return
+
         redis = await self._get_redis()
         if redis:
             try:
@@ -156,6 +163,13 @@ class RateLimiter:
         settings = get_settings()
         max_tokens = settings.rate_limit_tokens_per_session
 
+        from app.core.workers_context import workers_bindings
+
+        env = workers_bindings()
+        if env is not None:
+            await self._workers_quota(env, session_id, "tokens", tokens)
+            return
+
         redis = await self._get_redis()
         if redis:
             try:
@@ -192,11 +206,41 @@ class RateLimiter:
     async def get_stats(self, session_id: str) -> dict[str, int]:
         """Return usage stats for the session."""
         settings = get_settings()
+        from app.core.workers_context import workers_bindings
+
+        env = workers_bindings()
+        if env is not None:
+            result = await self._workers_quota(env, session_id, "stats")
+            return {key: result[key] for key in (
+                "calls_used_minute", "calls_remaining_minute",
+                "tokens_used_session", "tokens_remaining_session",
+            )}
         return self._memory_backend.get_stats(
             session_id,
             settings.rate_limit_calls_per_minute,
             settings.rate_limit_tokens_per_session,
         )
+
+    async def _workers_quota(
+        self, env: Any, session_id: str, action: str, tokens: int = 0,
+    ) -> dict:
+        from app.core.workers_quota import quota_request
+
+        try:
+            result = await quota_request(env, session_id, action, tokens)
+        except Exception as exc:
+            raise RateLimitExceededError(
+                "Shared usage storage is unavailable.", retry_after_seconds=5,
+                reason="rate_limit_storage_unavailable",
+            ) from exc
+        if not result["allowed"]:
+            raise RateLimitExceededError(
+                "Session usage budget exhausted.",
+                retry_after_seconds=result["retry_after_seconds"],
+                reason=("calls_per_minute_exceeded" if action == "call"
+                        else "session_tokens_exceeded"),
+            )
+        return result
 
 
 _global_rate_limiter = RateLimiter()

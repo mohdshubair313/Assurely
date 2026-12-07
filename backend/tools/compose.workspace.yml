@@ -1,0 +1,8 @@
+# Local customer workspace profile. Run from the repository root:
+# docker compose -f docker-compose.yml -f docker-compose.voice-dev.yml -f backend/tools/compose.workspace.yml up -d --no-build api voice-recovery
+# Reuses the current development runtime and worker; do not use with a public tunnel.
+services:
+  api:
+    environment:
+      TUNNEL_INGRESS_ONLY: "false"
+      VAANI_INGRESS_ENABLED: "false"

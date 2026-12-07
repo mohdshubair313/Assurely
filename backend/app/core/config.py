@@ -14,6 +14,8 @@ All secrets are read from environment variables or a .env file.
 No defaults for secrets in production.
 """
 
+from typing import Literal
+
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings
 
@@ -28,6 +30,7 @@ class Settings(BaseSettings):
         default="development", description="development | staging | production"
     )
     log_level: str = Field(default="info", description="Logging level")
+    deployment_mode: Literal["public", "internal_testing"] = "public"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     # Explicitly restrict the whole local API while it is exposed through a test tunnel.
     tunnel_ingress_only: bool = False
@@ -68,6 +71,9 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://insurance:insurance_dev@localhost:5432/insurance_db",
         description="Postgres async connection string",
     )
+    # Explicit opt-in only; setting an Aiven URI does not migrate a running app.
+    database_access_mode: Literal["asyncpg", "workers_sync"] = "asyncpg"
+    database_ca_pem: SecretStr = SecretStr("")
 
     # ── Redis ───────────────────────────────────────────────────────────
     redis_url: str = Field(
@@ -124,6 +130,15 @@ class Settings(BaseSettings):
     # Voice stays closed unless explicitly enabled. The mock provider can only
     # issue non-billable test entitlements to these server-allowlisted UUIDs.
     voice_provider: str = Field(default="disabled", pattern="^(disabled|mock|vaani)$")
+    voice_recovery_mode: str = Field(default="daemon", pattern="^(daemon|scheduled)$")
+    recovery_service_token: SecretStr = SecretStr("")
+    recovery_scheduler_url: str = ""
+    recovery_scheduler_token: SecretStr = SecretStr("")
+    database_pool_size: int = Field(default=2, ge=1, le=30)
+    database_pool_overflow: int = Field(default=0, ge=0, le=20)
+    identity_pool_size: int = Field(default=1, ge=1, le=10)
+    identity_pool_overflow: int = Field(default=0, ge=0, le=10)
+    checkpoint_pool_size: int = Field(default=2, ge=1, le=10)
     voice_recovery_interval_seconds: int = Field(default=5, ge=1, le=300)
     voice_test_subjects: list[str] = Field(default_factory=list)
     voice_test_allowance_minutes: int = Field(default=15, ge=1, le=600)

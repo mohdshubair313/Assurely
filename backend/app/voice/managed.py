@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -28,6 +28,15 @@ from app.models.db.voice_provider import VoiceProviderCall
 from app.voice.managed_provider import ManagedVaaniProvider
 from app.voice.service import OPEN_STATES, VoiceSessionService, request_digest
 from app.voice.vaani import VaaniError
+
+
+def same_lease(current: datetime | None, claimed: datetime | None) -> bool:
+    """Compare the committed attempt, including SQLite's naive UTC test values."""
+    if current is None or claimed is None:
+        return False
+    current = current.replace(tzinfo=UTC) if current.tzinfo is None else current.astimezone(UTC)
+    claimed = claimed.replace(tzinfo=UTC) if claimed.tzinfo is None else claimed.astimezone(UTC)
+    return current == claimed
 
 
 class ManagedVoiceService(VoiceSessionService):
@@ -310,6 +319,7 @@ class ManagedVoiceService(VoiceSessionService):
                 await db.commit()
                 return
             op.phase, op.lease_until = action, now + timedelta(seconds=45)
+            claimed_lease = op.lease_until
             encrypted = op.encrypted_token
             cap = int((session.expires_at - now).total_seconds())
             if action == "creating" and cap < 60:
@@ -336,7 +346,7 @@ class ManagedVoiceService(VoiceSessionService):
                 result = await self.provider.terminate(token)
             async with self.factory() as db:
                 _, session, call, op = await self.locked(db, owner, session_id)
-                if op.phase != action:
+                if op.phase != action or not same_lease(op.lease_until, claimed_lease):
                     return
                 if session.state not in OPEN_STATES:
                     op.encrypted_token = op.encrypted_connection = None
@@ -398,7 +408,7 @@ class ManagedVoiceService(VoiceSessionService):
             # No exception bodies/URLs/tokens are logged or returned.
             async with self.factory() as db:
                 _, _, _, op = await self.locked(db, owner, session_id)
-                if op.phase == action:
+                if op.phase == action and same_lease(op.lease_until, claimed_lease):
                     op.phase = (
                         "start_unknown"
                         if action in ("creating", "connecting")
@@ -409,7 +419,10 @@ class ManagedVoiceService(VoiceSessionService):
                     await db.commit()
 
 
-async def recover_managed(factory: async_sessionmaker[AsyncSession], settings: Settings) -> int:
+async def recover_managed(
+    factory: async_sessionmaker[AsyncSession], settings: Settings,
+    *, target: uuid.UUID | None = None,
+) -> int:
     """Restarts preserve unknown operations. Never infer zero usage from an ended token."""
     service = ManagedVoiceService(factory, settings)
     async with factory() as db:
@@ -420,14 +433,16 @@ async def recover_managed(factory: async_sessionmaker[AsyncSession], settings: S
             await db.execute(
                 select(VoiceSession.id, VoiceSession.user_id)
                 .join(VoiceManagedOperation, VoiceManagedOperation.session_id == VoiceSession.id)
-                .where(VoiceManagedOperation.phase != "ended")
+                .where(VoiceManagedOperation.phase != "ended",
+                       VoiceSession.id == target if target else True)
                 .order_by(VoiceManagedOperation.updated_at)
                 .limit(100)
             )
         ).all()
     for session_id, owner in hints:
         await service.advance(owner, session_id)
-    from app.voice.recaps import prune_recaps
+    if target is None:
+        from app.voice.recaps import prune_recaps
 
-    await prune_recaps(factory)
+        await prune_recaps(factory)
     return len(hints)

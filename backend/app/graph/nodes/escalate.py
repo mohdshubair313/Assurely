@@ -74,6 +74,8 @@ async def dispatch_notification(
     commit is safe to retry under that receiver contract. No redirects followed.
     """
     event_id = payload["event_id"]
+    if getattr(settings, "deployment_mode", "public") == "internal_testing":
+        return {"event_id": event_id, "status": "unconfigured", "attempts": 0}
     receipt: dict[str, Any] = {"event_id": event_id, "status": "failed", "attempts": 0}
     url = settings.advisor_webhook_url
     if not url:

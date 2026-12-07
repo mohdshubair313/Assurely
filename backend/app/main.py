@@ -74,6 +74,19 @@ class GatewayBoundary:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         # Exactly this provider path uses mandatory raw-body HMAC instead of the browser secret.
+        settings = get_settings()
+        if (getattr(settings, "deployment_mode", "public") == "internal_testing"
+                and scope["type"] in {"http", "websocket"}
+                and any(part in scope["path"].split("/") for part in (
+                    "policy-reviews", "policy-publications", "customer-policy-reviews",
+                    "advisor-reviews", "human-review", "human-review-queue", "report-release",
+                ))):
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            else:
+                await JSONResponse({"detail": "Unavailable during internal testing."},
+                                   status_code=403)(scope, receive, send)
+            return
         if scope["type"] == "http" and scope["path"] not in {
             "/health", "/ready", "/v1/webhooks/vaani", "/v1/webhooks/razorpay-test"
         }:
@@ -117,7 +130,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     voice_cleanup = asyncio.create_task(recovery_loop(
         AsyncSessionLocal, settings,
         lambda ready: setattr(app.state, "voice_recovery_ready", ready),
-    ))
+    )) if getattr(settings, "voice_recovery_mode", "daemon") == "daemon" else None
     app.state.voice_recovery_task = voice_cleanup
     try:
         from app.rag.vector_store import get_vector_store
@@ -137,9 +150,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.info("Application started")
             yield
     finally:
-        voice_cleanup.cancel()
-        with suppress(asyncio.CancelledError):
-            await voice_cleanup
+        if voice_cleanup is not None:
+            voice_cleanup.cancel()
+            with suppress(asyncio.CancelledError):
+                await voice_cleanup
         cleanup.cancel()
         with suppress(asyncio.CancelledError):
             await cleanup
@@ -180,6 +194,23 @@ def create_app() -> FastAPI:
 
     # Mount v1 router
     app.include_router(api_v1_router)
+    from app.api.internal_recovery import router as recovery_router
+
+    app.include_router(recovery_router)
+
+    @app.middleware("http")
+    async def notify_recovery(request, call_next):
+        response = await call_next(request)
+        if (getattr(settings, "voice_recovery_mode", "daemon") == "scheduled"
+                and request.method != "GET"
+                and response.status_code < 400
+                and request.url.path.startswith(("/v1/voice", "/v1/consent",
+                                                 "/v1/webhooks/vaani"))):
+            from app.voice.scheduler_client import scheduler_request
+
+            if not await scheduler_request(settings, "/wake"):
+                logger.warning("Recovery scheduling hint failed; reconciliation required")
+        return response
 
     @app.get("/health", tags=["health"])
     async def health_check() -> dict[str, str]:
@@ -207,6 +238,10 @@ def create_app() -> FastAPI:
         voice_task = getattr(app.state, "voice_recovery_task", None)
         voice_ready = bool(getattr(app.state, "voice_recovery_ready", False)
                            and voice_task is not None and not voice_task.done())
+        if getattr(settings, "voice_recovery_mode", "daemon") == "scheduled":
+            from app.voice.scheduler_client import scheduler_request
+
+            voice_ready = await scheduler_request(settings, "/health")
         ready = bool(sink is not None and not sink.failed and runtime_ready and voice_ready)
         if ready:
             ready = await dependencies_ready()

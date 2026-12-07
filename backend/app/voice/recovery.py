@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import uuid
 from collections.abc import Callable
 
 from sqlalchemy import and_, or_, select
@@ -22,12 +23,16 @@ from app.voice.service import VoiceSessionService
 logger = logging.getLogger(__name__)
 
 
-async def recover_once(factory: async_sessionmaker[AsyncSession], settings: Settings) -> int:
+async def recover_once(
+    factory: async_sessionmaker[AsyncSession], settings: Settings,
+    *, target: uuid.UUID | None = None,
+) -> int:
     service = VoiceSessionService(factory, settings)
     # Discovery is an unlocked hint. Recheck only after the entitlement lock.
     async with factory() as db:
         now = await service.now(db)
         due = select(VoiceSession.user_id).where(
+            VoiceSession.id == target if target else True,
             VoiceSession.provider == "mock",
             or_(
                 and_(VoiceSession.state == "active", VoiceSession.expires_at <= now),

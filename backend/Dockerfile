@@ -5,12 +5,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
     && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml constraints-production.txt ./
 RUN python -c "import tomllib; from pathlib import Path; Path('/tmp/runtime-requirements.txt').write_text('\n'.join(tomllib.loads(Path('pyproject.toml').read_text())['project']['dependencies']))"
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip wheel --wheel-dir /wheels -c constraints-production.txt -r /tmp/runtime-requirements.txt
+RUN pip wheel --wheel-dir /wheels -c constraints-production.txt -r /tmp/runtime-requirements.txt
 
 FROM build AS package
 COPY app ./app
-RUN --mount=type=cache,target=/root/.cache/pip pip wheel --no-deps --wheel-dir /wheels .
+RUN pip wheel --no-deps --wheel-dir /wheels .
 
 FROM python:3.11-slim AS production
 WORKDIR /app

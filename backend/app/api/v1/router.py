@@ -15,6 +15,8 @@ from fastapi import APIRouter
 
 from app.api.v1.advisor_reviews import router as advisor_reviews_router
 from app.api.v1.consent import router as consent_router
+from app.api.v1.customer_policies import router as customer_policies_router
+from app.api.v1.customer_policy_reviews import router as customer_policy_reviews_router
 from app.api.v1.human_review import router as human_review_router
 from app.api.v1.human_review_queue import router as human_review_queue_router
 from app.api.v1.identity import router as identity_router
@@ -34,6 +36,8 @@ api_v1_router = APIRouter(prefix="/v1")
 api_v1_router.include_router(message_router, tags=["message"])
 api_v1_router.include_router(identity_router, tags=["identity"])
 api_v1_router.include_router(consent_router, tags=["consent"])
+api_v1_router.include_router(customer_policies_router, tags=["private-policies"])
+api_v1_router.include_router(customer_policy_reviews_router, tags=["private-policy-reviews"])
 api_v1_router.include_router(sessions_router, tags=["sessions"])
 api_v1_router.include_router(voice_router, tags=["voice"])
 api_v1_router.include_router(voice_development_router, tags=["voice-development"])

@@ -1,11 +1,13 @@
 """Application schema required by the current runtime."""
 
-APPLICATION_SCHEMA_REVISION = "017_voice_byol_turns"
+APPLICATION_SCHEMA_REVISION = "018_customer_policies"
 
 
 def compatible_schema(revision: str | None, settings: object) -> bool:
     """Older schemas remain usable only with their additive features disabled."""
     if revision == APPLICATION_SCHEMA_REVISION:
+        return True
+    if revision == "017_voice_byol_turns":
         return True
     if getattr(settings, "voice_byol_evidence_enabled", False):
         return False

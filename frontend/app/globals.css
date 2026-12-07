@@ -805,6 +805,7 @@
   --spacing-component-none: 0px;
   --default-font-family: var(--font-body);
   --default-font-feature-settings: "liga" 1, "calt" 1;
+  --color-stroke-control: var(--color-neutral-500);
 }
 
 /* ── Dark mode ───────────────────────────────────────────────── */
@@ -1685,6 +1686,7 @@
   --spacing-component-none: var(--spacing-component-none);
   --default-font-family: var(--default-font-family);
   --default-font-feature-settings: var(--default-font-feature-settings);
+  --color-stroke-control: var(--color-stroke-control);
 }
 
 /* ── Type scale (design.md §4) ───────────────────────────────── */
@@ -2198,4 +2200,8 @@ body {
 [data-slot="accordion-item"]:has([data-slot="accordion-trigger"]:focus-visible) [data-slot="accordion-content"] {
   animation: none;
   transition: none;
+}
+
+.dark {
+  --color-stroke-control: var(--color-neutral-500);
 }

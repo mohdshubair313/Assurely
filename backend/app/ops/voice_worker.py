@@ -31,6 +31,11 @@ def main() -> None:
     parser.add_argument("--healthcheck", action="store_true")
     args = parser.parse_args()
     settings = get_settings()
+    if settings.voice_recovery_mode == "scheduled":
+        # Prevent an accidentally retained Compose daemon from masking scheduler outages.
+        if args.healthcheck:
+            raise SystemExit(1)
+        parser.error("Scheduled recovery uses Durable Objects; do not start this daemon.")
     path = Path(os.environ.get("VOICE_WORKER_HEARTBEAT_FILE", "/tmp/assurely-voice-worker.json"))
     if args.healthcheck:
         raise SystemExit(

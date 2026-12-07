@@ -1,3 +1,18 @@
+# Documentation and local agent tooling (keep local copies)
+*.md
+*.MD
+/docs/
+/explainations/
+/explaination/
+/explanations/
+/explanation/
+/.agents/
+/.codex/
+/.commandcode/
+
+# Temporary Cloudflare feasibility tooling; retain production deploy code
+/deploy/cloudflare-workers-probe/
+
 # Local credentials and machine-specific configuration
 .env
 .env.*

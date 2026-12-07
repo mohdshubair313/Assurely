@@ -95,7 +95,16 @@ async def health_domain_agent_node(state: SessionState) -> dict[str, Any]:
     seen_sources = {f.get("source") for f in retrieved_facts}
 
     for q in queries:
-        if request or scope_query is None:
+        from app.core.workers_context import workers_bindings
+
+        env = workers_bindings()
+        if env is not None:
+            from app.rag.workers_retriever import retrieve_workers_facts
+
+            facts = await retrieve_workers_facts(
+                env, q, count=2, scope_query=None if request else scope_query,
+            )
+        elif request or scope_query is None:
             facts = retrieve_health_facts(query=q, top_k=2)
         else:
             facts = retrieve_health_facts(query=q, top_k=2, scope_query=scope_query)

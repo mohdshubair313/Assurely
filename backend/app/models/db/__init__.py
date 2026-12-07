@@ -19,6 +19,15 @@ from app.models.db.advisor_review import AdvisorDecision, AdvisorReport  # noqa:
 from app.models.db.audit_log import AuditLog  # noqa: F401, E402
 from app.models.db.auth_identity import AuthEvent, AuthIdentity  # noqa: F401, E402
 from app.models.db.consent_record import ConsentRecord  # noqa: F401, E402
+from app.models.db.customer_policy import (  # noqa: F401, E402
+    CustomerDocument,
+    CustomerMember,
+    CustomerPolicy,
+    CustomerPolicyReview,
+    CustomerPolicyReviewEvent,
+    CustomerPolicyTurn,
+    CustomerQuestionRequest,
+)
 from app.models.db.decision_trace import DecisionTrace  # noqa: F401, E402
 from app.models.db.escalation import Escalation  # noqa: F401, E402
 from app.models.db.human_review import HumanReviewRequest  # noqa: F401, E402

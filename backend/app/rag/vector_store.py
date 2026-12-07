@@ -151,6 +151,10 @@ class PolicyVectorStore:
         self._client: Any = None
         self._collection: Any = None
         self._fallback_docs: list[dict[str, Any]] = list(DEFAULT_SEEDED_CLAUSES)
+        if getattr(self.settings, "deployment_mode", "public") == "internal_testing":
+            # Internal infrastructure tests never treat bundled examples as reviewed evidence.
+            self._fallback_docs = []
+            return
         self._init_chroma()
 
     def _init_chroma(self) -> None:

@@ -29,7 +29,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Integer, Numeric, String, text
+from sqlalchemy import JSON, CheckConstraint, Date, ForeignKey, Integer, Numeric, String, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -42,12 +42,19 @@ class PolicyTerms(Base):
         CheckConstraint(
             "(record_kind = 'legacy' AND policy_document_id IS NOT NULL "
             "AND effective_date IS NOT NULL AND publication_digest IS NULL "
-            "AND reviewed_facts_json IS NULL) OR "
+            "AND reviewed_facts_json IS NULL AND customer_policy_id IS NULL) OR "
             "(record_kind = 'reviewed_v1' AND policy_document_id IS NULL "
             "AND effective_date IS NULL AND expiry_date IS NULL AND publication_digest IS NOT NULL "
             "AND version_hash = publication_digest AND reviewed_facts_json IS NOT NULL "
             "AND sum_insured_min IS NULL AND sum_insured_max IS NULL "
             "AND entry_age_min IS NULL AND entry_age_max IS NULL "
+            "AND waiting_period_days_preexisting IS NULL AND exclusions_json IS NULL "
+            "AND premium_rate_table_json IS NULL AND customer_policy_id IS NULL) OR "
+            "(record_kind = 'customer_reviewed_v1' AND customer_policy_id IS NOT NULL "
+            "AND policy_document_id IS NULL AND publication_digest IS NULL "
+            "AND effective_date IS NULL AND expiry_date IS NULL "
+            "AND reviewed_facts_json IS NOT NULL AND sum_insured_min IS NULL "
+            "AND sum_insured_max IS NULL AND entry_age_min IS NULL AND entry_age_max IS NULL "
             "AND waiting_period_days_preexisting IS NULL AND exclusions_json IS NULL "
             "AND premium_rate_table_json IS NULL)",
             name="ck_policy_terms_record_kind",
@@ -70,8 +77,12 @@ class PolicyTerms(Base):
     entry_age_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
     entry_age_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
     waiting_period_days_preexisting: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    exclusions_json: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
-    premium_rate_table_json: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
+    exclusions_json: Mapped[Any | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
+    premium_rate_table_json: Mapped[Any | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
     effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Reviewed v1 uses its own exact typed fields; legacy projections remain null.
@@ -79,4 +90,10 @@ class PolicyTerms(Base):
     publication_digest: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("policy_publications.digest", ondelete="RESTRICT"), unique=True
     )
-    reviewed_facts_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    reviewed_facts_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
+    customer_policy_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("customer_policies.id", ondelete="RESTRICT"), nullable=True, index=True,
+        deferred=True,
+    )
