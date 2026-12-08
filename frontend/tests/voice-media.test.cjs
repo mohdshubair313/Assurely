@@ -103,3 +103,27 @@ test("heartbeat network failure rejects audio even if earlier authorization succ
   f.dependencies.authorize = async () => { throw new Error("untrusted failure"); };
   await f.controller.checkAuthorization(); assert.equal(f.controller.getSnapshot().state, "blocked"); assert.equal(f.state.disconnects, 1);
 });
+
+test("successful heartbeat cannot restore audio while transport is reconnecting", async () => {
+  const f = fixture(); await f.controller.connect(connection, consent);
+  f.state.listener("reconnecting"); await f.controller.checkAuthorization();
+  assert.equal(f.controller.getSnapshot().state, "reconnecting");
+  await f.controller.setMicrophone(true);
+  assert.ok(!f.state.mic.includes(true));
+  f.state.listener("connected"); await flush();
+  assert.equal(f.controller.getSnapshot().state, "connected");
+  assert.equal(f.controller.getSnapshot().microphone, false);
+  await f.controller.disconnect();
+});
+
+test("microphone enable completing across reconnect is muted and requires a new action", async () => {
+  const f = fixture(); let resolve;
+  f.room.microphone = async enabled => { f.state.mic.push(enabled); if (enabled) await new Promise(r => { resolve = r; }); };
+  await f.controller.connect(connection, consent);
+  const pending = f.controller.setMicrophone(true); await flush();
+  f.state.listener("reconnecting"); f.state.listener("connected"); await flush();
+  resolve(); await pending;
+  assert.equal(f.controller.getSnapshot().microphone, false);
+  assert.equal(f.state.mic.at(-1), false);
+  await f.controller.disconnect();
+});

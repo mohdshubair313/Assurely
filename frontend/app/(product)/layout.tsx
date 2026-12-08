@@ -1,4 +1,5 @@
 import TopNav from "@/components/marketing/TopNav";
+import ProductNav from "@/components/product/ProductNav";
 import { accessToken } from "@/lib/server-session";
 import Link from "next/link";
 import styles from "./Recovery.module.css";
@@ -21,5 +22,5 @@ export default async function ProductLayout({ children }: { children: React.Reac
     </main>;
   }
   if (!token) redirect("/sign-in");
-  return <AccountBoundary><div className="reference-site product-site"><TopNav /><main>{children}</main></div></AccountBoundary>;
+  return <AccountBoundary><div className="reference-site product-site"><TopNav /><ProductNav /><main>{children}</main></div></AccountBoundary>;
 }

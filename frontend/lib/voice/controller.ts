@@ -40,6 +40,8 @@ function bounded<T>(operation: Promise<T>, milliseconds = 8000): Promise<T> {
   })]).finally(() => clearTimeout(timeout));
 }
 export class VoiceMediaController {
+  private transportConnected = false;
+  private transportRevision = 0;
   private snapshot: MediaSnapshot = initial;
   private listeners = new Set<() => void>();
   private room: MediaRoom | null = null;
@@ -76,20 +78,24 @@ export class VoiceMediaController {
         if (generation !== this.generation) return;
         if (event === "disconnected") void this.detach("disconnected", "Browser audio disconnected. Provider status and reserved usage require server confirmation.");
         if (event === "reconnecting") {
+          this.transportConnected = false;
+          ++this.transportRevision;
           this.update({ state: "reconnecting", microphone: false, message: "Reconnecting to the same session. Microphone remains muted." });
           void room.microphone(false).catch(() => { if (generation === this.generation) return this.detach("blocked", "Microphone state could not be confirmed."); });
         }
-        if (event === "connected") void this.checkAuthorization();
+        if (event === "connected") { this.transportConnected = true; void this.checkAuthorization(); }
         if (event === "playback-blocked") this.update({ playbackBlocked: true });
         if (event === "quality") this.update({ quality: ["excellent", "good", "poor", "lost"].includes(value ?? "") ? value! : "unknown" });
       });
+      const connectingRevision = this.transportRevision;
       await bounded(room.connect(connection.url, connection.token).then(async () => {
         if (generation !== this.generation) await room.disconnect().catch(() => {});
       }));
       if (generation !== this.generation) { await room.disconnect().catch(() => {}); return; }
+      if (connectingRevision === this.transportRevision) this.transportConnected = true;
       if (!await this.authorized(connection)) throw new Error("Authorization expired.");
       if (generation !== this.generation) { await room.disconnect().catch(() => {}); return; }
-      this.update({ state: "connected", microphone: false, message: "Synthetic AI audio connected. Enable your microphone when ready." });
+      if (this.transportConnected) this.update({ state: "connected", microphone: false, message: "Synthetic AI audio connected. Enable your microphone when ready." });
       const schedule = this.dependencies.schedule ?? (callback => { const timer = setInterval(callback, 5000); return () => clearInterval(timer); });
       this.cancelHeartbeat = schedule(() => { void this.checkAuthorization(); });
     } catch { if (generation === this.generation) await this.detach("blocked", "Audio could not connect securely. Check consent and session authorization."); }
@@ -101,21 +107,22 @@ export class VoiceMediaController {
     const generation = this.generation;
     try {
       if (!await this.authorized(this.connection)) throw new Error("Authorization unavailable.");
-      if (generation === this.generation && this.snapshot.state === "reconnecting") this.update({ state: "connected", message: "Same session reconnected. Microphone is muted; enable it to resume." });
+      if (generation === this.generation && this.transportConnected && this.snapshot.state === "reconnecting") this.update({ state: "connected", message: "Same session reconnected. Microphone is muted; enable it to resume." });
     } catch { if (generation === this.generation) await this.detach("blocked", "Session authorization could not be confirmed. Audio disconnected; provider status remains pending."); }
     finally { this.checking = false; }
   }
   async setMicrophone(enabled: boolean): Promise<void> {
-    if (this.microphoneBusy || !this.room || !this.connection || this.snapshot.state !== "connected") return;
+    if (this.microphoneBusy || !this.room || !this.connection || !this.transportConnected || this.snapshot.state !== "connected") return;
     this.microphoneBusy = true;
     const room = this.room; const generation = this.generation;
+    const transportRevision = this.transportRevision;
     try {
       if (enabled && !await this.authorized(this.connection)) throw new Error("Consent unavailable.");
-      if (generation !== this.generation) return;
+      if (generation !== this.generation || transportRevision !== this.transportRevision || !this.transportConnected) return;
       await bounded(room.microphone(enabled).then(async () => {
-        if (generation !== this.generation) await room.microphone(false).catch(() => {});
+        if (generation !== this.generation || transportRevision !== this.transportRevision || !this.transportConnected) await room.microphone(false).catch(() => {});
       }));
-      if (generation !== this.generation) { await room.microphone(false).catch(() => {}); return; }
+      if (generation !== this.generation || transportRevision !== this.transportRevision || !this.transportConnected) { await room.microphone(false).catch(() => {}); return; }
       this.update({ microphone: enabled, message: enabled ? "Microphone is transmitting to the disclosed AI voice service." : "Microphone is muted." });
     } catch { if (generation === this.generation) await this.detach("blocked", "Microphone permission or authorization failed. Browser audio disconnected."); }
     finally { this.microphoneBusy = false; }
@@ -132,6 +139,8 @@ export class VoiceMediaController {
   }
   async disconnect(): Promise<void> { await this.detach("disconnected", "Browser audio disconnected. This does not confirm provider termination or release reserved usage."); }
   private async detach(state: MediaState, message: string): Promise<void> {
+    this.transportConnected = false;
+    ++this.transportRevision;
     ++this.generation;
     this.cancelHeartbeat?.(); this.cancelHeartbeat = undefined;
     this.cancelEvents?.(); this.cancelEvents = undefined;
