@@ -99,13 +99,49 @@ async def recovery_loop(
 
 
 def main() -> None:
+    import json
+
     from app.core.config import get_settings
     from app.db.session import AsyncSessionLocal
 
     parser = argparse.ArgumentParser(description="Recover synthetic voice lifecycle deadlines")
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--reconcile-session", type=uuid.UUID)
+    parser.add_argument("--owner", type=uuid.UUID)
+    parser.add_argument("--consumed-seconds", type=int)
+    parser.add_argument("--reason", type=str, default="operator_reconciled")
+    parser.add_argument(
+        "--verify-vaani-call-history",
+        action="store_true",
+        help="Verify zero matching Vaani call-history records before settling 0 seconds",
+    )
     args = parser.parse_args()
     settings = get_settings()
+    if args.reconcile_session is not None:
+        if args.owner is None or args.consumed_seconds is None:
+            raise SystemExit("--owner and --consumed-seconds are required with --reconcile-session")
+
+        async def run_reconcile() -> dict[str, object]:
+            from app.voice.managed import ManagedVoiceService
+            from app.voice.vaani import VaaniVoiceProvider
+
+            svc = ManagedVoiceService(AsyncSessionLocal, settings)
+            if args.verify_vaani_call_history:
+                status = await svc.view(args.owner, args.reconcile_session)
+                room = status.get("room_name")
+                if room:
+                    history = await VaaniVoiceProvider(settings).check_call_history(str(room))
+                    if history["found"] and args.consumed_seconds == 0:
+                        raise RuntimeError(
+                            "Vaani call-history shows an existing call for this room; "
+                            "refusing zero-second settlement."
+                        )
+            return await svc.operator_reconcile(
+                args.owner, args.reconcile_session, args.consumed_seconds, args.reason
+            )
+
+        print(json.dumps(asyncio.run(run_reconcile())))
+        return
     if args.once:
 
         async def run_once() -> tuple[int, int, int, int]:

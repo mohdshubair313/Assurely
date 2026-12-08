@@ -19,14 +19,14 @@ from app.voice.service import OPEN_STATES, VoiceSessionService
 from app.voice.vaani import valid_room
 
 SAFE_RESPONSE = (
-    "I am an AI insurance guide. This development session cannot verify insurance information. "
-    "Please use Assurely's evidence-based text journey for policy questions."
+    "I am Sanjay, Assurely's AI insurance guide. This development session cannot verify "
+    "insurance information. Please use Assurely's evidence-based text journey for policy questions."
 )
 
 
 class SpeechMessage(BaseModel):
     role: str = Field(max_length=20)
-    content: str = Field(max_length=4000)
+    content: str = Field(max_length=16000)
 
 
 class ByolTurn(BaseModel):
@@ -34,7 +34,7 @@ class ByolTurn(BaseModel):
     interaction_type: str
     response_id: int = Field(strict=True, ge=1, le=2147483647)
     call_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,160}$")
-    transcript: list[SpeechMessage] = Field(max_length=100)
+    transcript: list[SpeechMessage] = Field(max_length=200)
     req_body: dict[str, object] | None = None
 
 
@@ -172,7 +172,12 @@ async def authorize_connection(
             from app.models.db.voice_lifecycle import VoiceManagedOperation
 
             operation = await db.get(VoiceManagedOperation, session.id, with_for_update=True)
-            if operation is None or operation.end_requested or operation.phase != "connected":
+            allowed_phases = ("connecting", "connected") if response_id is None else ("connected",)
+            if (
+                operation is None
+                or operation.end_requested
+                or operation.phase not in allowed_phases
+            ):
                 raise BindingDeniedError()
         now = await service.now(db)
         if (

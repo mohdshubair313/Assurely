@@ -18,9 +18,16 @@ from app.voice.byol import (
     authorize_connection,
     release_connection,
 )
+from app.voice.byol_runtime import _is_ping_pong, parse_frame
 from app.voice.dialogue import TEST_GREETING, operational_response
 from app.voice.events import MAX_BODY, receive_event
 from app.voice.vaani import valid_room
+
+EVIDENCE_GREETING = (
+    "Hi, I'm Sanjay, Assurely's AI insurance guide. "
+    "With a reviewed report bound and report speech consent enabled, "
+    "I can read and explain your verified report or help you navigate Assurely."
+)
 
 router = APIRouter()
 BODY_RECEIVE_TIMEOUT = 5
@@ -96,6 +103,7 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
     settings = get_settings()
     token = settings.vaani_byol_token.get_secret_value()
     supplied = websocket.headers.getlist("authorization")
+    agent_headers = websocket.headers.getlist("x-agent-id")
     if (
         not settings.vaani_byol_enabled
         or not settings.vaani_dev_agent_reviewed
@@ -106,6 +114,17 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
     ):
         await websocket.close(code=1008)
         return
+    if agent_headers:
+        if len(agent_headers) != 1:
+            await websocket.close(code=1008)
+            return
+        try:
+            if uuid.UUID(agent_headers[0]) != uuid.UUID(settings.vaani_agent_id):
+                await websocket.close(code=1008)
+                return
+        except ValueError:
+            await websocket.close(code=1008)
+            return
     connection_id = uuid.uuid4()
     claimed = False
     accepted = False
@@ -115,11 +134,11 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
             authorize_connection(
                 AsyncSessionLocal, settings, provider_call_id, connection_id, response_id
             ),
-            timeout=3,
+            timeout=8,
         )
 
     async def send_frame(frame: dict[str, object]) -> None:
-        await asyncio.wait_for(websocket.send_json(frame), timeout=1)
+        await asyncio.wait_for(websocket.send_json(frame), timeout=2)
 
     async def free_lease() -> None:
         nonlocal claimed
@@ -143,7 +162,10 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
         await websocket.accept()
         accepted = True
         await send_frame({"interaction_type": "config", "content": "Server ready"})
-        await send_frame({"interaction_type": "greeting", "content": TEST_GREETING})
+        greeting = (
+            EVIDENCE_GREETING if settings.voice_byol_evidence_enabled else TEST_GREETING
+        )
+        await send_frame({"interaction_type": "greeting", "content": greeting})
         if settings.voice_byol_evidence_enabled:
             from app.voice.byol_evidence import VoiceByolEvidenceService
             from app.voice.byol_runtime import run_evidence_dialogue
@@ -173,7 +195,7 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                 await websocket.close(code=1009)
                 return
             body = parse_frame(message)
-            if body == {"response_type": "ping_pong"}:
+            if _is_ping_pong(body):
                 await check_connection()
                 continue
             turn = ByolTurn.model_validate(body)

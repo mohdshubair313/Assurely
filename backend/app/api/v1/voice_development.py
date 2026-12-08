@@ -157,6 +157,9 @@ async def status(session_id: uuid.UUID, owner: Owner) -> dict[str, Any]:
 async def connect(session_id: uuid.UUID, owner: Owner) -> dict[str, Any]:
     svc = service()
     svc.gate(owner)
+    current = await svc.view(owner, session_id)
+    if current["phase"] == "created":
+        await svc.advance(owner, session_id)
     await svc.advance(owner, session_id, connect=True)
     return await svc.view(owner, session_id, material=True)
 

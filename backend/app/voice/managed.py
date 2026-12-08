@@ -7,15 +7,17 @@ always happens after committing the operation intent and releasing these locks.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from pydantic import SecretStr
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -28,6 +30,32 @@ from app.models.db.voice_provider import VoiceProviderCall
 from app.voice.managed_provider import ManagedVaaniProvider
 from app.voice.service import OPEN_STATES, VoiceSessionService, request_digest
 from app.voice.vaani import VaaniError
+
+logger = logging.getLogger(__name__)
+
+
+def _error_category(exc: Exception) -> str:
+    if isinstance(exc, VaaniError):
+        base = f"vaani_{exc.category}"
+        if exc.status_code is not None:
+            base = f"{base}_{exc.status_code}"
+        return base[:80]
+    return f"internal_{type(exc).__name__}"[:80]
+
+
+def _confirmed_non_creation(exc: Exception) -> bool:
+    return isinstance(exc, VaaniError) and (
+        exc.status_code in (400, 401, 402, 403, 404, 422, 429)
+        or exc.category
+        in (
+            "duration_contract",
+            "missing_agent",
+            "authentication",
+            "insufficient_balance",
+            "provider_validation",
+            "rate_limited",
+        )
+    )
 
 
 def same_lease(current: datetime | None, claimed: datetime | None) -> bool:
@@ -237,11 +265,16 @@ class ManagedVoiceService(VoiceSessionService):
                 "consumed_seconds": session.consumed_seconds,
                 "expires_at": min(session.expires_at, now + timedelta(seconds=60)).isoformat(),
                 "end_requested": op.end_requested,
+                "error_category": op.error_category,
             }
             if material:
                 if not allowed or not op.encrypted_connection:
+                    reason = (
+                        f"{op.phase}: {op.error_category}" if op.error_category else op.phase
+                    )
                     raise HTTPException(
-                        409, "Audio connection is not available; inspect session status."
+                        409,
+                        f"Audio connection is not available ({reason}); inspect session status.",
                     )
                 try:
                     connection = json.loads(self.cipher().decrypt(op.encrypted_connection.encode()))
@@ -302,6 +335,7 @@ class ManagedVoiceService(VoiceSessionService):
                     await db.commit()
                     return
                 if not op.encrypted_token or op.phase == "awaiting_usage":
+                    op.lease_until = None
                     await db.commit()
                     return
                 action = "terminating"
@@ -404,19 +438,111 @@ class ManagedVoiceService(VoiceSessionService):
                 op.lease_until = None
                 op.updated_at = await self.now(db)
                 await db.commit()
-        except Exception:
+        except Exception as exc:
             # No exception bodies/URLs/tokens are logged or returned.
+            err_cat = _error_category(exc)
+            logger.warning(
+                "Managed voice action=%s failed session=%s category=%s",
+                action,
+                session_id,
+                err_cat,
+            )
             async with self.factory() as db:
-                _, _, _, op = await self.locked(db, owner, session_id)
+                ent, session, call, op = await self.locked(db, owner, session_id)
                 if op.phase == action and same_lease(op.lease_until, claimed_lease):
-                    op.phase = (
-                        "start_unknown"
-                        if action in ("creating", "connecting")
-                        else ("created" if action == "binding" else "termination_unknown")
-                    )
-                    op.error_category = "provider_operation_unconfirmed"
-                    op.lease_until = await self.now(db) + timedelta(seconds=30)
+                    now = await self.now(db)
+                    if (
+                        action == "creating"
+                        and _confirmed_non_creation(exc)
+                        and session.state in OPEN_STATES
+                        and not op.encrypted_token
+                        and call is None
+                    ):
+                        ent.reserved_seconds -= session.reserved_seconds
+                        session.state = "failed"
+                        session.error_category = err_cat
+                        session.ended_at = now
+                        self._entry(db, ent, session, "settlement", 0)
+                        self._entry(db, ent, session, "release", session.reserved_seconds)
+                        op.phase = "ended"
+                        op.error_category = err_cat
+                        op.lease_until = None
+                        op.updated_at = now
+                        await self.check_balance(db, ent)
+                        await db.commit()
+                        return
+                    if (
+                        action == "terminating"
+                        and isinstance(exc, VaaniError)
+                        and exc.status_code == 410
+                    ):
+                        op.phase = "awaiting_usage"
+                        op.encrypted_connection = None
+                        op.error_category = err_cat
+                        op.lease_until = None
+                        op.updated_at = now
+                    else:
+                        op.phase = (
+                            "start_unknown"
+                            if action in ("creating", "connecting")
+                            else ("created" if action == "binding" else "termination_unknown")
+                        )
+                        if (
+                            action == "connecting"
+                            and isinstance(exc, VaaniError)
+                            and exc.status_code == 410
+                        ):
+                            op.end_requested = True
+                        op.error_category = err_cat
+                        op.lease_until = now + timedelta(seconds=30)
+                        op.updated_at = now
                     await db.commit()
+
+    async def operator_reconcile(
+        self,
+        owner: uuid.UUID,
+        session_id: uuid.UUID,
+        consumed_seconds: int,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Explicitly reconcile an uncertain managed session without auto-fabricating usage."""
+        clean_reason = " ".join(reason.strip().split())[:80]
+        if not clean_reason:
+            raise HTTPException(422, "A reconciliation reason is required.")
+        async with self.factory() as db:
+            ent, session, call, op = await self.locked(db, owner, session_id)
+            if session.state not in OPEN_STATES:
+                raise HTTPException(409, "Voice session is already settled.")
+            if op.phase not in ("awaiting_usage", "start_unknown", "termination_unknown"):
+                raise HTTPException(409, "Session is not awaiting operator reconciliation.")
+            if not 0 <= consumed_seconds <= session.reserved_seconds:
+                raise HTTPException(422, "Consumed seconds must be within the session reservation.")
+            now = await self.now(db)
+            ent.reserved_seconds -= session.reserved_seconds
+            ent.consumed_seconds += consumed_seconds
+            ent.updated_at = now
+            session.state = "ended"
+            session.consumed_seconds = consumed_seconds
+            session.error_category = clean_reason
+            session.ended_at = now
+            if call is not None:
+                call.phase = "ended"
+                call.measured_seconds = Decimal(consumed_seconds)
+                call.last_event_at = max(call.last_event_at or now, now)
+                call.byol_connection_id = None
+                call.byol_lease_until = None
+            op.phase = "ended"
+            op.end_requested = True
+            op.encrypted_token = None
+            op.encrypted_connection = None
+            op.lease_until = None
+            op.error_category = clean_reason
+            op.updated_at = now
+            self._entry(db, ent, session, "settlement", consumed_seconds)
+            self._entry(db, ent, session, "release", session.reserved_seconds - consumed_seconds)
+            await self.check_balance(db, ent)
+            await db.commit()
+        return await self.view(owner, session_id)
 
 
 async def recover_managed(
@@ -429,18 +555,36 @@ async def recover_managed(
         # Compatibility with the still-running 013 application during an additive rollout.
         if not await db.scalar(text("SELECT to_regclass('voice_managed_operations')")):
             return 0
+        where_clauses = [VoiceManagedOperation.phase != "ended"]
+        if target is not None:
+            where_clauses.append(VoiceSession.id == target)
+        else:
+            where_clauses.append(
+                or_(
+                    VoiceSession.state.notin_(OPEN_STATES),
+                    VoiceManagedOperation.phase.notin_(("awaiting_usage", "start_unknown")),
+                    and_(
+                        VoiceManagedOperation.phase == "start_unknown",
+                        VoiceManagedOperation.end_requested.is_(True),
+                        VoiceManagedOperation.encrypted_token.is_not(None),
+                    ),
+                )
+            )
         hints = (
             await db.execute(
                 select(VoiceSession.id, VoiceSession.user_id)
                 .join(VoiceManagedOperation, VoiceManagedOperation.session_id == VoiceSession.id)
-                .where(VoiceManagedOperation.phase != "ended",
-                       VoiceSession.id == target if target else True)
+                .where(*where_clauses)
                 .order_by(VoiceManagedOperation.updated_at)
                 .limit(100)
             )
         ).all()
     for session_id, owner in hints:
-        await service.advance(owner, session_id)
+        try:
+            await service.advance(owner, session_id)
+        except HTTPException as exc:
+            if exc.status_code not in (404, 409):
+                raise
     if target is None:
         from app.voice.recaps import prune_recaps
 

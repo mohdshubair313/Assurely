@@ -48,6 +48,17 @@ def parse_frame(raw: str) -> Any:
     return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid_constant)
 
 
+def _is_ping_pong(body: Any) -> bool:
+    return (
+        isinstance(body, dict)
+        and (
+            body.get("response_type") == "ping_pong"
+            or body.get("interaction_type") == "ping_pong"
+        )
+        and set(body) <= {"response_type", "interaction_type", "timestamp"}
+    )
+
+
 async def _cancel(task: asyncio.Task[None] | None) -> None:
     if task is None:
         return
@@ -131,7 +142,15 @@ async def run_evidence_dialogue(
                 frames.append(now)
                 if len(frames) > MAX_FRAMES_PER_MINUTE:
                     raise BindingDeniedError()
-                if body == {"response_type": "ping_pong"}:
+                if _is_ping_pong(body):
+                    await asyncio.wait_for(heartbeat(), timeout=DB_TIMEOUT)
+                    continue
+                if isinstance(body, dict) and body.get("interaction_type") == "update_only":
+                    if body.get("call_id") != room or not isinstance(body.get("transcript"), list):
+                        raise BindingDeniedError()
+                    generation += 1
+                    await _cancel(active)
+                    active = None
                     await asyncio.wait_for(heartbeat(), timeout=DB_TIMEOUT)
                     continue
                 turn = ByolTurn.model_validate(body)

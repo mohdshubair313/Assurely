@@ -11,13 +11,14 @@ from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from fastapi import HTTPException
-from pydantic import AwareDatetime, BaseModel, Field, ValidationError
-from sqlalchemy import and_, or_, select
+from pydantic import BaseModel, Field, ValidationError, field_validator
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.models.db.voice import VoiceEntitlement, VoiceSession
+from app.models.db.voice_lifecycle import VoiceManagedOperation
 from app.models.db.voice_provider import VoiceProviderCall, VoiceProviderEvent
 from app.voice.service import OPEN_STATES, VoiceSessionService
 from app.voice.vaani import valid_room
@@ -27,9 +28,20 @@ MAX_BODY = 262144
 
 class EventFields(BaseModel):
     event: str = Field(pattern=r"^[a-z_]{1,80}$")
-    timestamp: AwareDatetime
+    timestamp: datetime
     data: dict[str, object]
     call_id: str | None = None
+
+    @field_validator("timestamp", mode="before")
+    @classmethod
+    def _parse_timestamp(cls, value: object) -> datetime:
+        if isinstance(value, datetime):
+            parsed = value
+        elif isinstance(value, str):
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        else:
+            raise ValueError("Timestamp")
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
 
 
 def _pairs(items: list[tuple[str, object]]) -> dict[str, object]:
@@ -146,7 +158,13 @@ async def process_events(
                         VoiceProviderEvent.status == "received",
                         and_(
                             VoiceProviderEvent.status == "unmatched",
-                            VoiceProviderEvent.room.in_(select(VoiceProviderCall.room)),
+                            or_(
+                                VoiceProviderEvent.room.in_(select(VoiceProviderCall.room)),
+                                and_(
+                                    VoiceProviderEvent.event == "synthetic_transport_probe",
+                                    VoiceProviderEvent.room.like("synthetic_transport_probe_%"),
+                                ),
+                            ),
                         ),
                     )
                 )
@@ -164,9 +182,16 @@ async def process_events(
             )
             if owner is None:
                 event = await db.get(VoiceProviderEvent, event_id, with_for_update=True)
-                if event and event.status == "received":
-                    event.status, event.reason = "unmatched", "unknown_call"
+                if event and event.status in ("received", "unmatched"):
+                    if (
+                        event.event == "synthetic_transport_probe"
+                        and event.room.startswith("synthetic_transport_probe_")
+                    ):
+                        event.status, event.reason = "processed", "synthetic_transport_probe"
+                    elif event.status == "received":
+                        event.status, event.reason = "unmatched", "unknown_call"
                     await db.commit()
+                    processed += 1
                 continue
             ent = await service.lock_entitlement(db, owner)
             session = await db.scalar(
@@ -240,6 +265,15 @@ async def _reconcile(
             event.duration,
             event.event_at,
         )
+        call.byol_connection_id, call.byol_lease_until = None, None
+        if await db.scalar(text("SELECT to_regclass('voice_managed_operations') IS NOT NULL")):
+            op = await db.get(VoiceManagedOperation, session.id, with_for_update=True)
+            if op is not None:
+                op.phase = "ended"
+                op.encrypted_token = None
+                op.encrypted_connection = None
+                op.lease_until = None
+                op.updated_at = ent.updated_at
         service._entry(db, ent, session, "settlement", used)
         service._entry(db, ent, session, "release", session.reserved_seconds - used)
     elif event.event == "call_postprocessing":
