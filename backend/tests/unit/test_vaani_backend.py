@@ -283,6 +283,63 @@ def test_byol_documented_handshake_safe_response_and_invalid_call(client, monkey
         pass
 
 
+def test_byol_operational_help_and_duplicate_json_fail_closed(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.voice.dialogue import TEST_GREETING
+
+    auth = AsyncMock()
+    monkeypatch.setattr(api, "authorize_connection", auth)
+    monkeypatch.setattr(api, "release_connection", AsyncMock())
+    headers = {"Authorization": "Bearer " + "b" * 48}
+    with client.websocket_connect("/v1/voice/provider/byol/" + ROOM, headers=headers) as ws:
+        ws.receive_json()
+        assert ws.receive_json()["content"] == TEST_GREETING
+        ws.send_json(
+            {
+                "interaction_type": "response_required",
+                "response_id": 1,
+                "call_id": ROOM,
+                "transcript": [{"role": "user", "content": "hello"}],
+            }
+        )
+        assert "Sanjay" in ws.receive_json()["content"]
+        assert auth.call_args.args[-1] == 1
+        ws.send_text(
+            '{"interaction_type":"response_required","response_id":2,'
+            '"response_id":3,"call_id":"' + ROOM + '","transcript":[]}'
+        )
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1008
+        # Ambiguous identifiers never reach durable turn authorization.
+        assert auth.call_count == 2
+
+
+def test_byol_authorization_outage_never_sends_a_reply(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(api, "authorize_connection", AsyncMock(side_effect=[None, TimeoutError()]))
+    release = AsyncMock()
+    monkeypatch.setattr(api, "release_connection", release)
+    headers = {"Authorization": "Bearer " + "b" * 48}
+    with client.websocket_connect("/v1/voice/provider/byol/" + ROOM, headers=headers) as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json(
+            {
+                "interaction_type": "response_required",
+                "response_id": 1,
+                "call_id": ROOM,
+                "transcript": [{"role": "user", "content": "hello"}],
+            }
+        )
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1011
+    release.assert_awaited_once()
+
+
 def test_production_gateway_exempts_only_signed_provider_path(config, monkeypatch):
     from app import main
     from app.main import create_app
@@ -296,3 +353,72 @@ def test_production_gateway_exempts_only_signed_provider_path(config, monkeypatc
     assert c.post("/v1/webhooks/vaani", json={}).status_code == 401
     assert c.get("/v1/voice/entitlement").status_code == 403
     assert c.post("/v1/webhooks/vaani/anything", json={}).status_code == 403
+
+
+def test_byol_x_agent_id_header_validation_and_sanjay_greeting(client, monkeypatch):
+    async def auth(*_args):
+        pass
+
+    async def release(*_args):
+        pass
+
+    monkeypatch.setattr(api, "authorize_connection", auth)
+    monkeypatch.setattr(api, "release_connection", release)
+    base_headers = {"Authorization": "Bearer " + "b" * 48}
+
+    with client.websocket_connect(
+        "/v1/voice/provider/byol/" + ROOM,
+        headers={**base_headers, "X-Agent-Id": AGENT},
+    ) as ws:
+        assert ws.receive_json()["interaction_type"] == "config"
+        greeting = ws.receive_json()
+        assert greeting["interaction_type"] == "greeting"
+        assert "Sanjay" in greeting["content"]
+
+    for bad_agent in [str(uuid.uuid4()), "not-a-uuid"]:
+        with (
+            pytest.raises(WebSocketDisconnect) as exc,
+            client.websocket_connect(
+                "/v1/voice/provider/byol/" + ROOM,
+                headers={**base_headers, "X-Agent-Id": bad_agent},
+            ),
+        ):
+            pass
+        assert exc.value.code == 1008
+
+
+def test_webhook_naive_iso_timestamp_normalizes_to_utc():
+    raw = json.dumps(
+        {
+            "event": "call_ended",
+            "timestamp": "2026-12-08T12:00:00",
+            "data": {"room_name": ROOM, "call_duration": 10},
+        }
+    ).encode()
+    normalized = normalize(raw, sign(raw), SECRET)
+    assert normalized.event_at == datetime(2026, 12, 8, 12, 0, 0, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_vaani_402_410_422_categories_and_call_history_lookup(config):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/agents/{AGENT}":
+            return httpx.Response(200, json={"id": AGENT})
+        if request.url.path == "/api/call-history":
+            return httpx.Response(200, json={"data": []})
+        status = int(request.url.path.split("/")[-1])
+        return httpx.Response(status, text="private-test-key")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = VaaniVoiceProvider(config, client)
+        for status, category in [
+            (402, "insufficient_balance"),
+            (410, "session_expired"),
+            (422, "provider_validation"),
+        ]:
+            with pytest.raises(VaaniError) as exc:
+                await provider._request("POST", f"/api/test/{status}", {})
+            assert exc.value.category == category
+            assert exc.value.status_code == status
+        history = await provider.check_call_history(ROOM)
+        assert history == {"found": False, "count": 0}

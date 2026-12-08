@@ -375,3 +375,90 @@ async def test_consent_api_selects_new_export_purpose_without_changing_existing_
     )
     assert result.status == "granted" and result.purpose_version == version
     database.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_update_only_barge_in_cancels_active_turn_without_closing_socket():
+    socket, service = Socket(), runtime_service()
+    preparing, cancelled = asyncio.Event(), asyncio.Event()
+    gate = asyncio.Event()
+    heartbeats = 0
+    barge_heartbeat = asyncio.Event()
+
+    async def prepare(ticket, turn):
+        if turn.response_id == 1:
+            preparing.set()
+            try:
+                await gate.wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+        return ticket
+
+    async def heartbeat():
+        nonlocal heartbeats
+        heartbeats += 1
+        if heartbeats == 2:
+            barge_heartbeat.set()
+
+    service.prepare.side_effect = prepare
+    task = asyncio.create_task(dialogue(socket, service, heartbeat))
+    try:
+        await socket.request(1)
+        await asyncio.wait_for(preparing.wait(), 2)
+        await socket.incoming.put(
+            json.dumps(
+                {
+                    "interaction_type": "update_only",
+                    "call_id": "synthetic_room",
+                    "transcript": [{"role": "user", "content": "Wait, hold on"}],
+                }
+            )
+        )
+        await asyncio.wait_for(barge_heartbeat.wait(), 2)
+        assert cancelled.is_set()
+        gate.set()
+        assert not socket.sent
+        await socket.incoming.put(json.dumps({"interaction_type": "ping_pong"}))
+        await socket.request(2)
+        await asyncio.wait_for(socket.output.wait(), 2)
+        assert [item["response_id"] for item in socket.sent] == [2]
+        await disconnect(socket, task)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def test_long_multi_turn_report_history_fits_byol_turn_contract():
+    long_report = "A" * 10000
+    turn = ByolTurn.model_validate(
+        {
+            "interaction_type": "response_required",
+            "response_id": 2,
+            "call_id": "synthetic_room",
+            "transcript": [
+                {"role": "system", "content": "S" * 5000},
+                {"role": "assistant", "content": long_report},
+                {"role": "user", "content": "What is the waiting period?"},
+            ],
+        }
+    )
+    assert len(turn.transcript) == 3
+
+
+@pytest.mark.parametrize(
+    ("text_input", "expected"),
+    [
+        ("Which is the best policy?", ("unsupported", None)),
+        ("Rank the top plans for me", ("unsupported", None)),
+        ("Guarantee my claim payout", ("unsupported", None)),
+        ("Read my reviewed report", ("report_read", None)),
+        ("What is the waiting period in my report?", ("report_followup", "waiting_period")),
+        ("Hello Sanjay", ("operational", "greeting")),
+        ("Connect me to a human advisor", ("operational", "human_review")),
+    ],
+)
+def test_deterministic_byol_turn_classification_obeys_compliance_rules(text_input, expected):
+    from app.voice.byol_evidence import classify_turn
+
+    assert classify_turn(message(text_input)) == expected

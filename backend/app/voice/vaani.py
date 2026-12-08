@@ -11,6 +11,7 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from app.core.config import Settings
+from app.voice.dialogue import TEST_GREETING
 from app.voice.providers import ProviderSession
 
 API_BASE = "https://api.vaanivoice.ai"
@@ -40,9 +41,7 @@ class WebRTCRequest(BaseModel):
     medium: Literal["webrtc"] = "webrtc"
     primary_language: Literal["en", "hi"]
     secondary_language: Literal["en"] = "en"
-    welcome_message: str = (
-        "I am an AI insurance guide. This development call uses fictional examples only."
-    )
+    welcome_message: str = TEST_GREETING
     metadata: dict[str, str]
     modify_agent: dict[str, object]
 
@@ -89,11 +88,17 @@ class VaaniVoiceProvider:
                 API_BASE + path,
                 headers={"X-API-Key": key},
                 json=payload,
-                timeout=httpx.Timeout(20, connect=5),
+                timeout=httpx.Timeout(30, connect=10),
                 follow_redirects=False,
             ) as response:
                 if response.status_code in (401, 403):
                     raise VaaniError("authentication", status_code=response.status_code)
+                if response.status_code == 402:
+                    raise VaaniError("insufficient_balance", status_code=response.status_code)
+                if response.status_code == 410:
+                    raise VaaniError("session_expired", status_code=response.status_code)
+                if response.status_code == 422:
+                    raise VaaniError("provider_validation", status_code=response.status_code)
                 if response.status_code == 429:
                     raise VaaniError("rate_limited", status_code=response.status_code)
                 if not 200 <= response.status_code < 300:
@@ -230,6 +235,36 @@ class VaaniVoiceProvider:
             result.token,
             result.live_captions_url,
         )
+
+
+    async def check_call_history(self, room: str) -> dict[str, object]:
+        """Read-only call-history lookup for reconciliation; never triggers postprocessing."""
+        if not valid_room(room):
+            raise VaaniError("room_contract")
+        agent = await self.validate_agent()
+        from urllib.parse import urlencode
+
+        query = urlencode(
+            {
+                "agent_id": str(agent.id),
+                "call_id": room,
+                "page": 1,
+                "page_size": 10,
+            }
+        )
+        body = await self._request("GET", f"/api/call-history?{query}")
+        if not isinstance(body, dict):
+            raise VaaniError("call_history_contract")
+        data = body.get("data", [])
+        if not isinstance(data, list):
+            raise VaaniError("call_history_contract")
+        matches = [
+            item
+            for item in data
+            if isinstance(item, dict)
+            and (item.get("room_name") == room or item.get("call_id") == room)
+        ]
+        return {"found": len(matches) > 0, "count": len(matches)}
 
 
 def valid_room(value: str) -> bool:

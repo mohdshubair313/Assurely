@@ -6,11 +6,13 @@ Provider master/session tokens remain server-side. Live acceptance is still requ
 
 import logging
 import uuid
-from typing import Literal
+from datetime import UTC, datetime
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import AwareDatetime, BaseModel, Field, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
 
+from app.voice.dialogue import TEST_GREETING
 from app.voice.vaani import ROOM_PATTERN, VaaniError, VaaniVoiceProvider, trusted_url
 
 
@@ -27,17 +29,31 @@ logging.getLogger("httpx").addFilter(ManagedURLFilter())
 
 
 class ManagedSession(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     session_token: SecretStr = Field(min_length=20, max_length=8192)
-    expires_at: AwareDatetime
+    expires_at: datetime
+
+    @field_validator("expires_at", mode="before")
+    @classmethod
+    def _parse_iso_datetime(cls, value: Any) -> datetime:
+        if isinstance(value, datetime):
+            parsed = value
+        elif isinstance(value, str):
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        else:
+            raise ValueError("Invalid expires_at timestamp")
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
 
 
 class ManagedStatus(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     status: Literal["created", "agent_ready", "active", "reconnecting", "ended", "expired"]
     room_name: str = Field(pattern=ROOM_PATTERN)
     agent_id: uuid.UUID
 
 
 class ManagedConnection(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     lk_url: str = Field(max_length=2048)
     lk_token: SecretStr = Field(min_length=20, max_length=8192)
     room_name: str = Field(pattern=ROOM_PATTERN)
@@ -58,9 +74,7 @@ class ManagedVaaniProvider(VaaniVoiceProvider):
                         "ui_type": "widget",
                         "grace_period": 20,
                         "session_ttl": cap,
-                        "initial_message": (
-                            "I am an AI guide. Fictional development audio only; no policy advice."
-                        ),
+                        "initial_message": TEST_GREETING,
                         "metadata": {"assurely_voice_reference": str(reference)},
                     },
                 )
