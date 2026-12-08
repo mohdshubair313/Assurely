@@ -283,6 +283,63 @@ def test_byol_documented_handshake_safe_response_and_invalid_call(client, monkey
         pass
 
 
+def test_byol_operational_help_and_duplicate_json_fail_closed(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.voice.dialogue import TEST_GREETING
+
+    auth = AsyncMock()
+    monkeypatch.setattr(api, "authorize_connection", auth)
+    monkeypatch.setattr(api, "release_connection", AsyncMock())
+    headers = {"Authorization": "Bearer " + "b" * 48}
+    with client.websocket_connect("/v1/voice/provider/byol/" + ROOM, headers=headers) as ws:
+        ws.receive_json()
+        assert ws.receive_json()["content"] == TEST_GREETING
+        ws.send_json(
+            {
+                "interaction_type": "response_required",
+                "response_id": 1,
+                "call_id": ROOM,
+                "transcript": [{"role": "user", "content": "hello"}],
+            }
+        )
+        assert "Sanjay" in ws.receive_json()["content"]
+        assert auth.call_args.args[-1] == 1
+        ws.send_text(
+            '{"interaction_type":"response_required","response_id":2,'
+            '"response_id":3,"call_id":"' + ROOM + '","transcript":[]}'
+        )
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1008
+        # Ambiguous identifiers never reach durable turn authorization.
+        assert auth.call_count == 2
+
+
+def test_byol_authorization_outage_never_sends_a_reply(client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(api, "authorize_connection", AsyncMock(side_effect=[None, TimeoutError()]))
+    release = AsyncMock()
+    monkeypatch.setattr(api, "release_connection", release)
+    headers = {"Authorization": "Bearer " + "b" * 48}
+    with client.websocket_connect("/v1/voice/provider/byol/" + ROOM, headers=headers) as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json(
+            {
+                "interaction_type": "response_required",
+                "response_id": 1,
+                "call_id": ROOM,
+                "transcript": [{"role": "user", "content": "hello"}],
+            }
+        )
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1011
+    release.assert_awaited_once()
+
+
 def test_production_gateway_exempts_only_signed_provider_path(config, monkeypatch):
     from app import main
     from app.main import create_app

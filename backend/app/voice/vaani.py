@@ -11,6 +11,7 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from app.core.config import Settings
+from app.voice.dialogue import TEST_GREETING
 from app.voice.providers import ProviderSession
 
 API_BASE = "https://api.vaanivoice.ai"
@@ -40,9 +41,7 @@ class WebRTCRequest(BaseModel):
     medium: Literal["webrtc"] = "webrtc"
     primary_language: Literal["en", "hi"]
     secondary_language: Literal["en"] = "en"
-    welcome_message: str = (
-        "I am an AI insurance guide. This development call uses fictional examples only."
-    )
+    welcome_message: str = TEST_GREETING
     metadata: dict[str, str]
     modify_agent: dict[str, object]
 

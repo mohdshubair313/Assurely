@@ -58,10 +58,10 @@ export default function PrivatePolicyConversation({ policy, policies }: { policy
           if (!Array.isArray(data.answers)) throw new Error("Conversation could not be loaded.");
           const result = data.answers.map(value => privateAnswer(value, policy.id)).filter(answer => answer.member_id === member); commit(() => setAnswers(result));
         })}><ButtonLabel>Load this conversation</ButtonLabel></Button>
-        <Button type="button" variant="neutral-light" appearance="ghost" size="sm" disabled={busy || !member || !question.trim()} onClick={() => void run(async ({ signal, commit }) => {
+        </div><details><summary>Developer preview</summary><p>This checks the text response for a simulated voice turn. It does not start an audio conversation.</p><Button type="button" variant="neutral-light" appearance="ghost" size="sm" disabled={busy || !member || !question.trim()} onClick={() => void run(async ({ signal, commit }) => {
           const result = await askPrivateQuestion(policy.id, member, { request_key: key(`simulation:${member}:${question}:${JSON.stringify(context)}`), question, inputs: context }, signal, true);
           commit(() => save(result));
-        })}><ButtonLabel>Simulate voice answer locally</ButtonLabel></Button></div>
+        })}><ButtonLabel>Preview a simulated response</ButtonLabel></Button></details>
     </FieldGroup></form>
     <div role="log" aria-label="Private policy conversation" aria-live="polite">
       {answers.map(answer => <article key={answer.turn_id} className={styles.claim} data-testid="private-answer">

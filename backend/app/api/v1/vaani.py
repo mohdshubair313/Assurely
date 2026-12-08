@@ -2,7 +2,6 @@
 
 import asyncio
 import hmac
-import json
 import re
 import uuid
 
@@ -19,6 +18,7 @@ from app.voice.byol import (
     authorize_connection,
     release_connection,
 )
+from app.voice.dialogue import TEST_GREETING, operational_response
 from app.voice.events import MAX_BODY, receive_event
 from app.voice.vaani import valid_room
 
@@ -110,6 +110,17 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
     claimed = False
     accepted = False
 
+    async def check_connection(response_id: int | None = None) -> None:
+        await asyncio.wait_for(
+            authorize_connection(
+                AsyncSessionLocal, settings, provider_call_id, connection_id, response_id
+            ),
+            timeout=3,
+        )
+
+    async def send_frame(frame: dict[str, object]) -> None:
+        await asyncio.wait_for(websocket.send_json(frame), timeout=1)
+
     async def free_lease() -> None:
         nonlocal claimed
         if claimed:
@@ -127,20 +138,18 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                     pass  # Bounded persisted lease is the crash/outage recovery fallback.
 
     try:
-        await authorize_connection(AsyncSessionLocal, settings, provider_call_id, connection_id)
+        await check_connection()
         claimed = True
         await websocket.accept()
         accepted = True
-        await websocket.send_json({"interaction_type": "config", "content": "Server ready"})
-        await websocket.send_json({"interaction_type": "greeting", "content": "Synthetic session"})
+        await send_frame({"interaction_type": "config", "content": "Server ready"})
+        await send_frame({"interaction_type": "greeting", "content": TEST_GREETING})
         if settings.voice_byol_evidence_enabled:
             from app.voice.byol_evidence import VoiceByolEvidenceService
             from app.voice.byol_runtime import run_evidence_dialogue
 
             async def heartbeat() -> None:
-                await authorize_connection(
-                    AsyncSessionLocal, settings, provider_call_id, connection_id
-                )
+                await check_connection()
 
             await run_evidence_dialogue(
                 websocket,
@@ -150,38 +159,34 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                 heartbeat,
             )
             return
+        from app.voice.byol_runtime import parse_frame
+
         while True:
             try:
                 message = await asyncio.wait_for(websocket.receive_text(), timeout=5)
             except TimeoutError:
-                await authorize_connection(
-                    AsyncSessionLocal, settings, provider_call_id, connection_id
-                )
-                await websocket.send_json({"response_type": "ping_pong"})
+                await check_connection()
+                await send_frame({"response_type": "ping_pong"})
                 continue
             if len(message.encode()) > 32768:
                 await free_lease()
                 await websocket.close(code=1009)
                 return
-            body = json.loads(message)
+            body = parse_frame(message)
             if body == {"response_type": "ping_pong"}:
-                await authorize_connection(
-                    AsyncSessionLocal, settings, provider_call_id, connection_id
-                )
+                await check_connection()
                 continue
             turn = ByolTurn.model_validate(body)
             if turn.interaction_type != "response_required" or turn.call_id != provider_call_id:
                 raise BindingDeniedError()
-            await authorize_connection(
-                AsyncSessionLocal, settings, provider_call_id, connection_id, turn.response_id
-            )
-            # Deliberately ignore untrusted system messages, utterances and runtime overrides.
-            # No model or case tools run in V2a. Nothing from the transcript is retained or echoed.
-            await websocket.send_json(
+            await check_connection(turn.response_id)
+            # Only fixed navigation help is allowed here. No model/case tools,
+            # policy claims, transcript retention or echoing vendor overrides.
+            await send_frame(
                 {
                     "response_type": "response",
                     "response_id": turn.response_id,
-                    "content": SAFE_RESPONSE,
+                    "content": operational_response(turn) or SAFE_RESPONSE,
                     "content_complete": True,
                 }
             )

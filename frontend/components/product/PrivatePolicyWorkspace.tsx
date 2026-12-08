@@ -56,25 +56,35 @@ export default function PrivatePolicyWorkspace() {
   };
   return <section className={styles.panel} aria-labelledby="private-policy-heading">
     <h2 id="private-policy-heading">Understand your own policy</h2>
-    <p>Your wording, schedule and optional CIS stay private to your account. Extracted terms require independent review before policy-specific answers.</p>
+    <p>Start with your documents. Then add a covered member and ask a question about their cover.</p>
+    <ol className={styles.steps} aria-label="Your policy journey">
+      <li aria-current={!policy ? "step" : undefined}><strong>01 · Create a policy</strong><span>A name helps you recognise it later.</span></li>
+      <li aria-current={policy && !policy.documents.some(document => document.state === "ready") ? "step" : undefined}><strong>02 · Add documents</strong><span>Wording explains rules; your schedule records your cover.</span></li>
+      <li aria-current={policy?.documents.some(document => document.state === "ready") ? "step" : undefined}><strong>03 · Ask about your cover</strong><span>Choose a member and tell us what you need.</span></li>
+    </ol>
     <details><summary>Privacy and document retention</summary><p>Allow health-cover processing and private storage for this case. Files are not added to shared policy knowledge or sent to a voice provider. Withdrawing processing permission blocks further access; delete a private policy to erase its files, member details and conversation content. Minimal audit identifiers remain. Purpose version: private-documents-2026-12-02.</p></details>
+    <details open={!policy} className={styles.setup}><summary>{policy ? "Add another policy" : "Start with a policy name"}</summary>
     <form onSubmit={event => { event.preventDefault(); void run(async ({ signal, commit }) => {
       if (!consented) throw new Error("Read and accept private-document processing first.");
       await updateConsent("process_comparison", "grant", { signal });
       const result = await createPrivatePolicy(name.trim(), employer, key(`create:${name}:${employer}`), signal);
       commit(() => { replace(result); selectPolicy(result.id); setName(""); });
     }); }}><FieldGroup>
-      <Field size="md"><FieldLabel htmlFor="private-policy-name">Name this policy</FieldLabel><Input id="private-policy-name" disabled={!ready || busy} required maxLength={100} value={name} onChange={event => setName(event.target.value)} /></Field>
+      <Field size="md"><FieldLabel htmlFor="private-policy-name">Name this policy</FieldLabel><Input id="private-policy-name" placeholder="For example, My family health cover" disabled={!ready || busy} required maxLength={100} value={name} onChange={event => setName(event.target.value)} /><FieldDescription>Use any label you recognise. This is not your policy number.</FieldDescription></Field>
       <Field><FieldLabel htmlFor="private-employer"><input id="private-employer" type="checkbox" checked={employer} onChange={event => setEmployer(event.target.checked)} /> This is employer-provided cover</FieldLabel></Field>
       <Field><FieldLabel htmlFor="private-consent"><input id="private-consent" type="checkbox" required checked={consented} onChange={event => setConsented(event.target.checked)} /> I allow processing and private storage of these policy documents</FieldLabel></Field>
       <div className={styles.actions}><Button variant="primary" appearance="solid" size="md" loading={busy} disabled={!ready} type="submit"><ButtonLabel>Create private policy</ButtonLabel></Button>
         <Button variant="neutral-light" appearance="outline" size="md" disabled={busy || !ready} type="button" onClick={() => void run(async ({ signal, commit }) => {
           const result = await loadPrivatePolicies(signal); commit(() => setPolicies(result));
         })}><ButtonLabel>Load my policies</ButtonLabel></Button></div>
-    </FieldGroup></form>
+    </FieldGroup></form></details>
+    {policy && <Button variant="neutral-light" appearance="ghost" size="sm" disabled={busy || !ready} onClick={() => void run(async ({ signal, commit }) => {
+      const result = await loadPrivatePolicies(signal); commit(() => setPolicies(result));
+    })}><ButtonLabel>Refresh my policy list</ButtonLabel></Button>}
     {policies.length > 0 && <PolicyChoice label="Selected private policy" value={selected} choices={policies} onChange={selectPolicy} disabled={busy} />}
     {policy && <div key={policy.id}>
-      <h3>{policy.name}</h3><p>Policy revision {policy.revision}. Source review: {policy.review?.state ?? "Not requested"}.</p>
+      <h3 className={styles.sectionHeading}>{policy.name}</h3><p>Source review: {policy.review?.state ?? "Not requested"}. Extracted terms need independent review before policy-specific answers.</p>
+      <details open={policy.documents.length === 0}><summary>Add policy documents</summary>
       <form onSubmit={event => { event.preventDefault(); void run(async ({ signal, commit }) => {
         if (!file) throw new Error("Choose a PDF first.");
         const document = await uploadPrivateDocument(policy.id, kind, file, key(`upload:${policy.id}:${kind}:${file.name}:${file.size}:${file.lastModified}`), signal);
@@ -89,9 +99,9 @@ export default function PrivatePolicyWorkspace() {
           { id: "employer", name: "Employer benefit document" }, { id: "claim_history", name: "Claim history" },
         ]} onChange={setKind} disabled={busy} />
         <Field size="md"><FieldLabel htmlFor="private-policy-file">Choose a policy PDF</FieldLabel><Input id="private-policy-file" type="file" accept="application/pdf,.pdf" onChange={event => setFile(event.target.files?.[0] ?? null)} />
-          <FieldDescription>Searchable PDF, up to 4 MiB and 100 pages. A schedule is needed for personal answers.</FieldDescription></Field>
+          <FieldDescription>Searchable PDF, up to 4 MiB and 100 pages. Upload wording for the policy rules and your personal schedule for cover amounts, members and dates. CIS is optional.</FieldDescription></Field>
         <Button type="submit" variant="primary" appearance="solid" size="md" loading={busy} disabled={!file}><ButtonLabel>{processing ? "Processing PDF" : "Upload and process PDF"}</ButtonLabel></Button>
-      </FieldGroup></form>
+      </FieldGroup></form></details>
       <ul aria-label="Private policy documents">{policy.documents.map(document => <li key={document.id} className={styles.claim}>
         <strong>{document.filename}</strong> <Badge variant={document.state === "ready" ? "info" : "warning"} appearance="soft" size="sm">{document.state}</Badge>
         <p>{document.kind} · {document.pages} pages. {document.next_action}</p>
@@ -105,16 +115,18 @@ export default function PrivatePolicyWorkspace() {
           })}><ButtonLabel>Remove file</ButtonLabel></Button></div>
       </li>)}</ul>
       {!policy.documents.some(document => document.kind === "schedule" && document.state === "ready") && <p role="status">Next: upload your personal policy schedule so member dates and selected benefits can be checked.</p>}
+      <details open={policy.members.length === 0}><summary>{policy.members.length ? "Add another covered member" : "Add the person this question is about"}</summary>
+      <p>Member details help check dates and conditions for the right person. Only enter what the policy needs.</p>
       <form onSubmit={event => { event.preventDefault(); void run(async ({ signal, commit }) => {
         await privateRequest(`customer-policies/${policy.id}/members`, { request_key: key(`member:${policy.id}:${memberName}:${memberStart}:${JSON.stringify(medical)}`), name: memberName,
           coverage_start: memberStart || null, disclosures: medical.items, disclosures_complete: medical.complete }, signal);
         const result = await loadPrivatePolicy(policy.id, signal); commit(() => { replace(result); setMemberName(""); setMemberStart(""); setMedical({ items: [], complete: false }); });
       }); }}><h3>Covered family member</h3><FieldGroup>
         <Field size="md"><FieldLabel htmlFor="private-member-name">Member name</FieldLabel><Input id="private-member-name" disabled={busy} required maxLength={80} value={memberName} onChange={event => setMemberName(event.target.value)} /></Field>
-        <Field size="md"><FieldLabel htmlFor="private-member-start">Member coverage start date (optional)</FieldLabel><Input id="private-member-start" disabled={busy} type="date" value={memberStart} onChange={event => setMemberStart(event.target.value)} /></Field>
+        <Field size="md"><FieldLabel htmlFor="private-member-start">Member coverage start date (optional)</FieldLabel><Input id="private-member-start" disabled={busy} type="date" value={memberStart} onChange={event => setMemberStart(event.target.value)} /><FieldDescription>This helps check waiting periods. Leave it empty if you need to confirm it from the schedule.</FieldDescription></Field>
         <fieldset disabled={busy}><MedicalDisclosures id="private-member-medical" value={medical} onChange={setMedical} /></fieldset>
         <Button type="submit" variant="neutral-light" appearance="outline" size="md" disabled={busy}><ButtonLabel>Add covered member</ButtonLabel></Button>
-      </FieldGroup></form>
+      </FieldGroup></form></details>
       <p>{policy.members.map(member => member.name).join(", ") || "Add a member before asking a personal policy question."}</p>
       {policy.members.length > 0 && <PrivatePolicyConversation key={policy.id} policy={policy} policies={policies} />}
       <details><summary>Delete this private policy</summary><p>This removes private files, member details and conversation content. Audit identifiers remain.</p><Button type="button" variant="danger" appearance="outline" size="sm" disabled={busy} onClick={() => void run(async ({ signal, commit }) => {
