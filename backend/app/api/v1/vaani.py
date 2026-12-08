@@ -181,7 +181,6 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                 heartbeat,
             )
             return
-        from app.voice.byol_runtime import parse_frame
 
         while True:
             try:
