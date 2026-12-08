@@ -28,6 +28,23 @@ test('an already closed account never opens a microphone probe', async () => {
   assert.equal(probes, 0);
 });
 
+test('unanswered microphone permission times out and late permission closes tracks', async () => {
+  const controller = new AbortController(); let resolve, stopped = 0, dispatches = 0;
+  const pending = probeMicrophone(controller.signal, () => new Promise(done => { resolve = done; }), 5)
+    .then(() => { dispatches++; });
+  await assert.rejects(pending, /Microphone permission was not confirmed/);
+  resolve({ getTracks: () => [{ stop: () => { stopped++; } }] });
+  await new Promise(done => setImmediate(done));
+  assert.equal(stopped, 1); assert.equal(dispatches, 0);
+});
+
+test('account exit immediately ends an unanswered microphone probe', async () => {
+  const controller = new AbortController();
+  const pending = probeMicrophone(controller.signal, () => new Promise(() => {}));
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+});
+
 test('account exit after first side effect prevents the next consent or dispatch stage', async () => {
   const controller = new AbortController(); let dispatches = 0, resolve;
   const pending = (async () => {

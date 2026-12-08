@@ -495,7 +495,8 @@ async def test_byol_connecting_race_permits_handshake_and_withholds_report_until
 async def test_sanjay_byol_grounded_followups_operational_turns_and_agents_compliance(monkeypatch):
     owner = uuid.uuid4()
     settings = _settings(owner)
-    now = datetime(2026, 12, 8, 12, 0, 0, tzinfo=UTC)
+    # The speech gate independently checks wall-clock citation freshness.
+    now = datetime.now(UTC)
     session_id = uuid.uuid4()
     conn_id = uuid.uuid4()
     binding_id = uuid.uuid4()

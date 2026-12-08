@@ -22,11 +22,27 @@ export class WorkspaceLifetime {
 }
 
 /** A permission dialog can resolve after unmount. Always close that local probe. */
-export async function probeMicrophone(signal: AbortSignal, getMedia: () => Promise<MediaStream>) {
+export async function probeMicrophone(signal: AbortSignal, getMedia: () => Promise<MediaStream>, timeoutMs = 20_000) {
   requireCurrent(signal);
-  const stream = await getMedia();
-  try { requireCurrent(signal); }
-  finally { stream.getTracks().forEach(track => track.stop()); }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort: (() => void) | undefined;
+  // getUserMedia cannot be cancelled. Even a permission granted after timeout
+  // must close its tracks, without advancing to consent recording or dispatch.
+  const media = getMedia().then(stream => {
+    stream.getTracks().forEach(track => track.stop());
+    requireCurrent(signal);
+  });
+  try {
+    await Promise.race([media, new Promise<never>((_, reject) => {
+      abort = () => reject(new DOMException("Aborted", "AbortError"));
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
+      timer = setTimeout(() => reject(new Error("Microphone permission was not confirmed. Check your browser permission and try again.")), timeoutMs);
+    })]);
+  } finally {
+    clearTimeout(timer);
+    if (abort) signal.removeEventListener("abort", abort);
+  }
 }
 
 /** Check after every awaited side effect so a replaced account cannot advance a chain. */
