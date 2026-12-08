@@ -32,11 +32,13 @@ import { Separator } from "@/components/createui/separator";
 import { StatusBadge } from "@/components/createui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/createui/tabs";
 import {
+  getConsents,
   postMessage,
   reportStatus,
   readSession,
   releaseReport,
   recoverTurn,
+  updateConsent,
   type Report,
   type ReportStatus,
 } from "@/lib/api-client";
@@ -112,6 +114,24 @@ export default function Workspace() {
   const [resumeDraft, setResumeDraft] = useState("");
   const [resumeError, setResumeError] = useState("");
   const [copiedId, setCopiedId] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<"unknown" | "granted" | "missing">("unknown");
+
+  useEffect(() => {
+    if (mode !== "ask") return;
+    const controller = new AbortController();
+    getConsents({ signal: controller.signal })
+      .then((consents) => {
+        if (controller.signal.aborted) return;
+        const granted = consents.some(
+          (row) => row.scope === "process_comparison" && row.granted
+        );
+        setConsentStatus(granted ? "granted" : "missing");
+      })
+      .catch(() => {
+        /* Keep unknown quietly if unauthenticated or offline; submit re-checks cleanly. */
+      });
+    return () => controller.abort();
+  }, [mode]);
 
   const [question, setQuestion] = useState("");
   const [policy, setPolicy] = useState("");
@@ -401,11 +421,87 @@ export default function Workspace() {
                 Messages are sent to the advisory service. Share only the health-cover details needed for your case.
               </p>
 
+              <div
+                className={
+                  consentStatus === "granted"
+                    ? "mt-4 rounded-xl border border-success-weak bg-success-weakest p-4"
+                    : "mt-4 rounded-xl border border-warning-weak bg-static p-4"
+                }
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <RiShieldCheckLine
+                      className={
+                        consentStatus === "granted"
+                          ? "size-4 text-success-base"
+                          : "size-4 text-primary-base"
+                      }
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-body-sm font-semibold text-strongest">
+                      Permission to process your question
+                    </h3>
+                  </div>
+                  <Badge
+                    variant={consentStatus === "granted" ? "success" : "warning"}
+                    appearance="soft"
+                    size="sm"
+                    shape="pill"
+                  >
+                    {consentStatus === "granted"
+                      ? "Processing allowed"
+                      : "Confirm before sending"}
+                  </Badge>
+                </div>
+                <p className="mt-1.5 text-body-xs leading-relaxed text-body">
+                  Allow Assurely to process the health and family details you submit for health-cover guidance. This does not enable saved-profile memory, updates or voice sharing. You can withdraw below; existing reports and audit records are retained.
+                </p>
+                <div className="mt-3">
+                  <Button
+                    type="button"
+                    variant={consentStatus === "granted" ? "neutral-light" : "primary"}
+                    appearance={consentStatus === "granted" ? "outline" : "soft"}
+                    size="sm"
+                    disabled={busy || !UUID.test(session)}
+                    onClick={() =>
+                      void run(async ({ signal, commit }) => {
+                        await updateConsent("process_comparison", "grant", { signal });
+                        commit(() => {
+                          setConsentStatus("granted");
+                          setMessage(
+                            "Processing allowed for your questions. You can send your question below."
+                          );
+                        });
+                      })
+                    }
+                  >
+                    {consentStatus === "granted" ? <RiCheckLine /> : <RiShieldCheckLine />}
+                    <ButtonLabel>
+                      {consentStatus === "granted"
+                        ? "Processing allowed · confirm again if withdrawn"
+                        : "Allow processing for my questions"}
+                    </ButtonLabel>
+                  </Button>
+                </div>
+              </div>
+
               <form
                 className="mt-4"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void run(async ({ signal, commit }) => {
+                    const consents = await getConsents({ signal });
+                    if (
+                      !consents.some(
+                        (row) => row.scope === "process_comparison" && row.granted
+                      )
+                    ) {
+                      commit(() => setConsentStatus("missing"));
+                      throw new Error(
+                        "Allow processing for your questions above before sending. Saving your profile and updates remain separate choices."
+                      );
+                    }
+                    commit(() => setConsentStatus("granted"));
                     const references = policy
                       .split(",")
                       .map((value) => value.trim())

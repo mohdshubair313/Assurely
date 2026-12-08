@@ -257,35 +257,52 @@ export default function PrivatePolicyConversation({
                 <RiHistoryLine />
                 <ButtonLabel>Load this conversation</ButtonLabel>
               </Button>
-              <Button
-                type="button"
-                variant="neutral-light"
-                appearance="ghost"
-                size="sm"
-                disabled={busy || !member || !question.trim()}
-                onClick={() =>
-                  void run(async ({ signal, commit }) => {
-                    const result = await askPrivateQuestion(
-                      policy.id,
-                      member,
-                      {
-                        request_key: key(
-                          `simulation:${member}:${question}:${JSON.stringify(context)}`
-                        ),
-                        question,
-                        inputs: context,
-                      },
-                      signal,
-                      true
-                    );
-                    commit(() => save(result));
-                  })
-                }
-              >
-                <RiVoiceprintLine />
-                <ButtonLabel>Simulate voice answer locally</ButtonLabel>
-              </Button>
             </div>
+
+            <Accordion type="single" collapsible appearance="ghost-underline">
+              <AccordionItem value="developer-preview">
+                <AccordionTrigger icon={<RiVoiceprintLine />}>
+                  <span>Developer preview</span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="flex flex-col gap-2">
+                    <p className="text-body-xs text-placeholder">
+                      This checks the text response for a simulated voice turn. It does not start an audio conversation.
+                    </p>
+                    <div>
+                      <Button
+                        type="button"
+                        variant="neutral-light"
+                        appearance="outline"
+                        size="sm"
+                        disabled={busy || !member || !question.trim()}
+                        onClick={() =>
+                          void run(async ({ signal, commit }) => {
+                            const result = await askPrivateQuestion(
+                              policy.id,
+                              member,
+                              {
+                                request_key: key(
+                                  `simulation:${member}:${question}:${JSON.stringify(context)}`
+                                ),
+                                question,
+                                inputs: context,
+                              },
+                              signal,
+                              true
+                            );
+                            commit(() => save(result));
+                          })
+                        }
+                      >
+                        <RiVoiceprintLine />
+                        <ButtonLabel>Preview a simulated response</ButtonLabel>
+                      </Button>
+                    </div>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </FieldGroup>
         </form>
       </FieldGroup>

@@ -265,10 +265,13 @@ export default function PrivatePolicyWorkspace() {
                   disabled={!ready || busy}
                   required
                   maxLength={100}
-                  placeholder="e.g., Family Health Optima 2026"
+                  placeholder="For example, My family health cover"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
+                <FieldDescription>
+                  Use any label you recognise. This is not your policy number.
+                </FieldDescription>
               </Field>
 
               <div className="flex flex-col gap-3 rounded-xl border border-light bg-static p-3.5">
@@ -440,7 +443,7 @@ export default function PrivatePolicyWorkspace() {
                         onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                       />
                       <FieldDescription>
-                        Searchable PDF, up to 4 MiB and 100 pages. A schedule is needed for personal answers.
+                        Searchable PDF, up to 4 MiB and 100 pages. Upload wording for the policy rules and your personal schedule for cover amounts, members and dates. CIS is optional.
                       </FieldDescription>
                     </Field>
                   </div>
@@ -667,6 +670,9 @@ export default function PrivatePolicyWorkspace() {
                         value={memberStart}
                         onChange={(event) => setMemberStart(event.target.value)}
                       />
+                      <FieldDescription>
+                        This helps check waiting periods. Leave it empty if you need to confirm it from the schedule.
+                      </FieldDescription>
                     </Field>
                   </div>
 

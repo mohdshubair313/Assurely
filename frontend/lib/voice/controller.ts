@@ -58,9 +58,12 @@ export class VoiceMediaController {
   private update(patch: Partial<MediaSnapshot>) { this.snapshot = { ...this.snapshot, ...patch }; this.listeners.forEach(listener => listener()); }
   private now() { return this.dependencies.now?.() ?? Date.now(); }
   private async authorized(connection: VoiceConnection): Promise<boolean> {
-    if (!this.consent || connection.expiresAt <= this.now()) return false;
+    // Connection material expires independently of the running session. Each
+    // operation needs a fresh, bounded server authorization for this same room.
+    if (!this.consent) return false;
+    const requestedAt = this.now();
     const receipt = await bounded(this.dependencies.authorize(connection.sessionId));
-    return receipt.allowed === true && receipt.sessionId === connection.sessionId && receipt.roomName === connection.roomName && Number.isFinite(receipt.expiresAt) && receipt.expiresAt > this.now();
+    return receipt.allowed === true && receipt.sessionId === connection.sessionId && receipt.roomName === connection.roomName && Number.isFinite(receipt.expiresAt) && receipt.expiresAt > this.now() && receipt.expiresAt <= requestedAt + 300_000;
   }
   async connect(connection: VoiceConnection, consent: VoiceConsent): Promise<void> {
     if (this.room || ["connecting", "connected", "reconnecting"].includes(this.snapshot.state)) return;
@@ -72,6 +75,7 @@ export class VoiceMediaController {
       this.update({ ...initial, state: "connecting", message: "Checking this synthetic session before audio connection." });
       if (!await this.authorized(connection)) throw new Error("Authorization unavailable.");
       if (generation !== this.generation) return;
+      validateConnection(connection, this.now());
       const room = this.dependencies.createRoom();
       this.room = room; this.connection = connection;
       this.cancelEvents = room.subscribe((event, value) => {
