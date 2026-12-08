@@ -806,6 +806,7 @@
   --default-font-family: var(--font-body);
   --default-font-feature-settings: "liga" 1, "calt" 1;
   --color-stroke-control: var(--color-neutral-500);
+  --color-on-primary: var(--color-white);
 }
 
 /* ── Dark mode ───────────────────────────────────────────────── */
@@ -1687,6 +1688,7 @@
   --default-font-family: var(--default-font-family);
   --default-font-feature-settings: var(--default-font-feature-settings);
   --color-stroke-control: var(--color-stroke-control);
+  --color-on-primary: var(--color-on-primary);
 }
 
 /* ── Type scale (design.md §4) ───────────────────────────────── */
@@ -2204,4 +2206,59 @@ body {
 
 .dark {
   --color-stroke-control: var(--color-neutral-500);
+}
+
+/* Harmonize Create UI primary & surface tokens with Assurely Harbor & Cream palette */
+.product-site {
+  --ease-ui: cubic-bezier(0.23, 1, 0.32, 1);
+  --color-primary-50: var(--harbor-subtle);
+  --color-primary-100: var(--harbor-subtle);
+  --color-primary-400: var(--harbor);
+  --color-primary-500: #2c5f73;
+  --color-primary-600: #1f4554;
+  --color-primary-700: #16333f;
+  --color-primary-base: var(--harbor);
+  --color-primary-strong: var(--harbor-strong);
+  --color-primary-weak: var(--harbor-subtle);
+  --color-primary-weakest: var(--harbor-subtle);
+  --color-static: var(--surface);
+  --color-weakest: var(--canvas);
+  --color-weak: #e8ebe7;
+  --color-light: var(--line);
+  --color-body: var(--ink);
+  --color-strongest: var(--ink);
+  --color-placeholder: var(--ink-muted);
+  --color-stroke-control: var(--line);
+}
+
+[data-theme="dark"] .product-site {
+  --color-primary-50: #152832;
+  --color-primary-100: #183240;
+  --color-primary-400: #4a8fa8;
+  --color-primary-500: #267a95;
+  --color-primary-600: #1e647b;
+  --color-primary-700: #6db2cb;
+  --color-primary-base: #4a8fa8;
+  --color-primary-strong: #6db2cb;
+  --color-primary-weak: #193442;
+  --color-primary-weakest: #142a35;
+  --color-static: var(--surface);
+  --color-weakest: var(--canvas);
+  --color-weak: var(--surface-raised);
+  --color-light: var(--line);
+  --color-body: var(--ink);
+  --color-strongest: var(--ink);
+  --color-placeholder: var(--ink-muted);
+  --color-stroke-control: var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"], [data-slot="tabs-active-line"], [data-slot="tabs-trigger"],
+  [data-slot="accordion-trigger-chevron"], [data-slot="accordion-item"],
+  [data-slot="accordion-content"], [data-slot="inline-alert"],
+  [data-slot="segmented-control-indicator"], [data-slot="segmented-control-item"],
+  [data-slot="switch"], [data-slot="switch-thumb"], [data-slot="checkbox"] {
+    animation: none !important;
+    transition: none !important;
+  }
 }
