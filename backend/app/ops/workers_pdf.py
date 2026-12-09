@@ -4,14 +4,17 @@ No PDF is stored, logged or sent to a conversion/model provider. Each invocation
 uses a fresh object. The object runtime, rather than a Python subprocess, supplies
 the isolation and hard CPU/memory limit. The API independently bounds response wait.
 """
-from workers import DurableObject, Response
+# Cloudflare injects this module; local analysis uses backend/typings/workers.
+from typing import Any
+
+from workers import DurableObject, Response  # pyright: ignore[reportMissingModuleSource]
 
 from app.policy_assistant.contracts import MAX_PDF_BYTES
 from app.policy_assistant.documents import extract_pdf
 
 
 class PDFParser(DurableObject):
-    async def fetch(self, request):
+    async def fetch(self, request: Any) -> Response:
         if request.method != "POST":
             return Response(None, status=405)
         reader = request.body.getReader() if request.body is not None else None

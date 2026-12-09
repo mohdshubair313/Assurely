@@ -77,7 +77,7 @@ async def preflight() -> bool:
         from chromadb.config import Settings as ChromaSettings
 
         checks["postgres"] = True
-        checks["redis"] = bool(await redis.ping())
+        checks["redis"] = await redis.ping()
         client = chromadb.HttpClient(
             host=settings.chroma_host,
             port=settings.chroma_port,

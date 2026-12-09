@@ -21,7 +21,7 @@ from app.core.correlation import correlation_scope, current_turn, node_scope
 from app.graph.state import SessionState
 
 if TYPE_CHECKING:
-    import langfuse  # type: ignore[import-not-found]  # noqa: F401
+    import langfuse  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ def _get_client() -> Any | None:
     if not settings.langfuse_public_key or not settings.langfuse_secret_key:
         return None
     try:
-        from langfuse import get_client  # type: ignore[import-not-found]
+        from langfuse import get_client
 
         return get_client()
     except Exception as exc:  # tracing must never break advisory requests
@@ -146,7 +146,7 @@ def _request_trace(
             _turn_llm_metadata.reset(model_token)
         return
 
-    from langfuse import propagate_attributes  # type: ignore[import-not-found]
+    from langfuse import propagate_attributes
 
     token: Token[bool] = _active_trace.set(True)
     try:

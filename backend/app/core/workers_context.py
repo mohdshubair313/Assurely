@@ -1,4 +1,5 @@
 """Request-local bindings; never substitute isolate memory for shared services."""
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -11,7 +12,7 @@ def workers_bindings() -> Any | None:
 
 
 @contextmanager
-def workers_scope(env: Any):
+def workers_scope(env: Any) -> Generator[None, None, None]:
     token = _bindings.set(env)
     try:
         yield

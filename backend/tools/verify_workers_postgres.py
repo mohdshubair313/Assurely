@@ -10,9 +10,10 @@ import asyncio
 import json
 from pathlib import Path
 
-from app.db.workers_session import WorkersSessionFactory, workers_engine
 from dotenv import dotenv_values
 from sqlalchemy import text
+
+from app.db.workers_session import WorkersSessionFactory, workers_engine
 
 
 def private_config(path: Path) -> tuple[str, str]:

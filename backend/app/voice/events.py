@@ -12,7 +12,7 @@ from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, or_, select, text, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -153,7 +153,7 @@ async def process_events(
                 .where(
                     VoiceProviderEvent.room.in_(
                         select(VoiceProviderCall.room).where(VoiceProviderCall.session_id == target)
-                    ) if target else True,
+                    ) if target else true(),
                     or_(
                         VoiceProviderEvent.status == "received",
                         and_(

@@ -1,5 +1,9 @@
 {
-  "include": ["backend/app", "backend/eval"],
+  "include": ["backend/app", "backend/eval", "backend/alembic", "backend/tools"],
+  "exclude": ["**/__pycache__", "backend/venv", "backend/.venv", "backend/.local"],
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "standard",
+  "stubPath": "backend/typings",
   "venvPath": "backend",
   "venv": "venv",
   "extraPaths": ["backend"]

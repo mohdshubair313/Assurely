@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+
 from app.core.rate_limiter import RateLimiter, RateLimitExceededError
 from app.core.workers_context import workers_bindings, workers_scope
 from app.core.workers_quota import quota_request

@@ -15,17 +15,19 @@ from app.graph.state import SessionState
 from app.llm.fallback_chain import llm_call
 
 
-def render_private_policy_report(statements: list[dict], calculations: list[dict]) -> dict:
+def render_private_policy_report(
+    statements: list[dict[str, Any]], calculations: list[dict[str, Any]]
+) -> dict[str, Any]:
     import re
 
-    claims = []
+    claims: list[dict[str, Any]] = []
     for statement in statements:
         references = statement.get("references", [])
         if not references or any(not reference.get("last_verified") for reference in references):
             raise ValueError("Private policy claims require dated reviewed references")
         if re.search(r"\b(?:rank|ranking|best|top)\b", statement["text"], re.IGNORECASE):
             raise ValueError("Private policy explanation failed compliance checks")
-        safe_references = []
+        safe_references: list[dict[str, Any]] = []
         for reference in references:
             if re.search(r"\b(?:rank|ranking|best|top)\b", reference["quote"], re.IGNORECASE):
                 raise ValueError("Quoted wording needs a compliant review representation")

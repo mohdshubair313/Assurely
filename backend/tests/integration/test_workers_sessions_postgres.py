@@ -4,12 +4,13 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from app.db.workers_session import WorkersSessionFactory
 from sqlalchemy import DateTime, create_engine, select, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.pool import NullPool
+
+from app.db.workers_session import WorkersSessionFactory
 
 
 class AcceptanceBase(DeclarativeBase):

@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import jwt
 import uvicorn
@@ -62,10 +63,11 @@ Path("/artifacts/oidc-fixture-cert.pem").write_bytes(certificate.public_bytes(se
 Path("/artifacts/oidc-fixture-key.pem").write_bytes(private.private_bytes(
     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption(),
 ))
-security._jwks_client = lambda _: SimpleNamespace(
+security_mod: Any = security
+security_mod._jwks_client = lambda _: SimpleNamespace(
     get_signing_key_from_jwt=lambda token: SimpleNamespace(key=private.public_key()),
 )
-module = importlib.import_module("app.graph.build_graph")
+module: Any = importlib.import_module("app.graph.build_graph")
 
 
 async def intake(state):
@@ -89,10 +91,12 @@ module.health_domain_agent_node = health
 async def fixture_lifespan(application):
     # Test fixture creates and drops only the explicitly named disposable schema.
     os.environ["POLICY_REVIEW_TEST_DATABASE_URL"] = os.environ["DATABASE_URL"]
-    generator = database.__wrapped__()
+    db_fixture: Any = database
+    pub_fixture: Any = publication_input
+    generator = db_fixture.__wrapped__()
     _, factory, _ = await anext(generator)
     try:
-        digest, _, command = await stage_and_publish(factory, publication_input.__wrapped__())
+        digest, _, command = await stage_and_publish(factory, pub_fixture.__wrapped__())
         await import_terms(factory, digest, command)
         async with durable_graph(setup=True):
             pass
@@ -106,7 +110,7 @@ async def fixture_lifespan(application):
             "tokens": tokens, "publication": digest,
         }))
         # Avoid initializing a real vector store; all clause retrieval is synthetic.
-        vector = importlib.import_module("app.rag.vector_store")
+        vector: Any = importlib.import_module("app.rag.vector_store")
         vector.get_vector_store = lambda: None
         async with lifespan(application):
             yield

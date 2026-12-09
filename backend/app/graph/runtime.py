@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -42,7 +42,7 @@ async def read_config(session_id: str, *, current_only: bool = False) -> Runnabl
 
 
 @asynccontextmanager
-async def durable_graph(*, setup: bool = False) -> AsyncIterator[Any]:
+async def durable_graph(*, setup: bool = False) -> AsyncGenerator[Any, None]:
     # Imported lazily so development retains its explicitly in-memory workflow.
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
     from psycopg import AsyncConnection
@@ -52,7 +52,7 @@ async def durable_graph(*, setup: bool = False) -> AsyncIterator[Any]:
     async with AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
         conninfo=checkpoint_conninfo(get_settings().database_url), min_size=1,
         max_size=get_settings().checkpoint_pool_size,
-        check=AsyncConnectionPool.check_connection,
+        check=AsyncConnectionPool[AsyncConnection[dict[str, Any]]].check_connection,
         timeout=15, kwargs={"autocommit": True, "row_factory": dict_row,
                             "prepare_threshold": 0}, open=False,
     ) as pool:

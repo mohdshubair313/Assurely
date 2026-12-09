@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -39,7 +39,7 @@ async def mark_expired_provider_calls(
                 .join(VoiceProviderCall, VoiceProviderCall.session_id == VoiceSession.id)
                 .join(VoiceEntitlement, VoiceEntitlement.user_id == VoiceSession.user_id)
                 .where(
-                    VoiceSession.id == target if target else True,
+                    VoiceSession.id == target if target else true(),
                     VoiceSession.provider == "vaani",
                     VoiceSession.source_mode == "synthetic-vaani",
                     VoiceSession.case_session_id.is_(None),

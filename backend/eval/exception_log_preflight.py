@@ -35,7 +35,7 @@ def serve(port: int) -> None:
         # Both exception message and source line intentionally contain fake data.
         raise RuntimeError("provider echoed " + " ".join(FAKE_VALUES))
 
-    explanation_report.llm_call = deliberate_failure  # type: ignore[assignment]
+    explanation_report.llm_call = deliberate_failure  # type: ignore[attr-defined, assignment]
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="info", access_log=False)
 
 

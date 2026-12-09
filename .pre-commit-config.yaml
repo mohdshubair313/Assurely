@@ -3,3 +3,11 @@ repos:
     rev: v8.24.0
     hooks:
       - id: gitleaks
+  - repo: local
+    hooks:
+      - id: backend-static-checks
+        name: Backend syntax, lint and types
+        entry: python backend/tools/check_backend.py
+        language: system
+        pass_filenames: false
+        files: ^(backend/.*\.(py|pyi)|pyrightconfig\.json)$

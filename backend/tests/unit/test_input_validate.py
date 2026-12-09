@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -11,7 +12,7 @@ from fastapi.testclient import TestClient
 from app.api.v1.message import MessageRequest, build_message_response
 from app.graph.build_graph import build_graph, route_after_input_validation
 from app.graph.nodes.input_validate import input_validate_node
-from app.graph.state import create_initial_state
+from app.graph.state import SessionState, create_initial_state
 from app.main import app
 
 
@@ -29,7 +30,8 @@ async def test_valid_message_is_scrubbed_and_language_detected() -> None:
     assert result["target_language"] == "hi-en-mixed"
     assert "me@example.com" not in result["messages"][0]["content"]
     assert "[EMAIL]" in result["messages"][0]["content"]
-    assert route_after_input_validation({**state, **result}) == "continue_pipeline"
+    merged_valid = cast(SessionState, {**state, **result})
+    assert route_after_input_validation(merged_valid) == "continue_pipeline"
 
 
 @pytest.mark.asyncio
@@ -48,7 +50,8 @@ async def test_rejected_message_never_enters_model_path(message: str, code: str)
 
     assert result["input_status"] == "rejected"
     assert result["input_rejection_code"] == code
-    assert route_after_input_validation({**state, **result}) == "reject_input"
+    merged_rejected = cast(SessionState, {**state, **result})
+    assert route_after_input_validation(merged_rejected) == "reject_input"
 
 
 def test_graph_starts_at_input_validation_and_has_rejection_exit() -> None:

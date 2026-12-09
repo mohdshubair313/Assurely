@@ -4,7 +4,7 @@ from collections import defaultdict
 from typing import Any
 
 from app.policy_assistant.calculations import Evaluation, hold, need
-from app.policy_assistant.contracts import ReviewedRules
+from app.policy_assistant.contracts import DocumentFact, ReviewedRules
 
 LABELS = {
     "base_ped_wait": "base PED wait",
@@ -15,7 +15,7 @@ LABELS = {
 
 
 def conflicts(rules: ReviewedRules) -> Evaluation | None:
-    grouped: dict[str, list] = defaultdict(list)
+    grouped: dict[str, list[DocumentFact]] = defaultdict(list)
     resolved = {resolution.name for resolution in rules.fact_resolutions}
     for fact in rules.document_facts:
         grouped[fact.name].append(fact)
@@ -49,7 +49,7 @@ def cis(rules: ReviewedRules, documents: list[Any]) -> Evaluation:
     problem = conflicts(rules)
     if problem:
         return problem
-    statements = []
+    statements: list[dict[str, Any]] = []
     for name, label in LABELS.items():
         facts = [fact for fact in rules.document_facts if fact.name == name]
         summary = [fact for fact in facts if kinds[fact.reference.document_id] == "cis"]
@@ -94,7 +94,7 @@ def employer(
     left_verified: str,
     right_verified: str,
 ) -> Evaluation:
-    statements = []
+    statements: list[dict[str, Any]] = []
     for name, label in LABELS.items():
         first = [fact for fact in left.document_facts if fact.name == name]
         second = [fact for fact in right.document_facts if fact.name == name]

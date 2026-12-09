@@ -148,7 +148,7 @@ def _normalize(field: ProposedField) -> DraftField:
             else:
                 value = AgeValue(bound="finite", years=_integer(raw))
         elif field.name == "ped_waiting_period":
-            if field.unit not in {"days", "calendar_months"}:
+            if field.unit != "days" and field.unit != "calendar_months":
                 raise ValueError("Unsupported waiting-period unit")
             value = PeriodValue(count=_integer(raw), unit=field.unit)
         else:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 import multiprocessing
 import re
-from typing import Any
+from typing import Any, cast
 
 from pypdf import PdfReader
 
@@ -27,7 +27,7 @@ def extract_pdf(content: bytes) -> dict[str, Any]:
             return {"state": "failed", "failure": "password_protected", "pages": []}
         if not 1 <= len(reader.pages) <= 100:
             return {"state": "failed", "failure": "page_limit", "pages": []}
-        pages = []
+        pages: list[str] = []
         total = 0
         for page in reader.pages:
             text = page.extract_text() or ""
@@ -63,7 +63,10 @@ def process_pdf(content: bytes) -> dict[str, Any]:
     sender.close()
     try:
         if receiver.poll(15):
-            return receiver.recv()
+            payload: Any = receiver.recv()
+            if isinstance(payload, dict):
+                return cast(dict[str, Any], payload)
+            return {"state": "failed", "failure": "processing_failed", "pages": []}
         return {"state": "failed", "failure": "processing_timeout", "pages": []}
     except (EOFError, OSError):
         return {"state": "failed", "failure": "processing_failed", "pages": []}
@@ -76,8 +79,8 @@ def process_pdf(content: bytes) -> dict[str, Any]:
 
 
 def candidates(document_id: str, pages: list[str]) -> dict[str, Any]:
-    waits = []
-    facts = []
+    waits: list[dict[str, Any]] = []
+    facts: list[dict[str, Any]] = []
     for page_number, page in enumerate(pages, 1):
         for line in page.splitlines():
             reference = {

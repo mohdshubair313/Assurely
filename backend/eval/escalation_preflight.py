@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import closing, contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -29,7 +29,7 @@ from app.graph.state import SessionState, create_initial_state
 
 
 @contextmanager
-def local_receiver(database: Path) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+def local_receiver(database: Path) -> Generator[tuple[str, list[dict[str, Any]]], None, None]:
     with closing(sqlite3.connect(database)) as conn, conn:
         conn.execute("CREATE TABLE queue (event_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
     requests: list[dict[str, Any]] = []

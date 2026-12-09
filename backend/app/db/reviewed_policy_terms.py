@@ -142,10 +142,11 @@ async def lookup_terms(
         raise review.WorkflowError(409, "Reviewed policy draft is unavailable.")
     draft = PolicyRuleDraft.model_validate_json(json.dumps(draft_row.payload))
     expected = _snapshot(draft, manifest)
-    if terms.version_hash != digest or terms.reviewed_facts_json != expected:
+    stored_facts = terms.reviewed_facts_json
+    if stored_facts is None or terms.version_hash != digest or stored_facts != expected:
         raise review.WorkflowError(409, "Reviewed policy term integrity check failed.")
     for fact in outcome["facts"]:
-        fact["value"] = terms.reviewed_facts_json["facts"][fact["name"]]
+        fact["value"] = stored_facts["facts"][fact["name"]]
         fact["policy_terms_id"] = str(terms.id)
     outcome["policy_terms_id"] = str(terms.id)
     outcome["storage_scope"] = "reviewed_policy_terms"

@@ -73,6 +73,7 @@ def _make_terms(**overrides: Any) -> PolicyTerms:
     )
     t.effective_date = date(2024, 1, 1)
     t.expiry_date = None
+    t.version_hash = overrides.get("version_hash", "v1")
     return t
 
 
@@ -81,6 +82,7 @@ def _make_doc(**overrides: Any) -> PolicyDocument:
     d = MagicMock(spec=PolicyDocument)
     d.insurer = overrides.get("insurer", "Test Insurer")
     d.product_name = overrides.get("product_name", "Test Plan")
+    d.version_hash = overrides.get("version_hash", "v1")
     return d
 
 

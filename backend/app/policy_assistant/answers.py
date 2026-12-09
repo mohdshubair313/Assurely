@@ -58,9 +58,10 @@ async def evaluate(
     member = await member_for(db, policy, turn.member_id)
     inputs = AnswerInputs.model_validate(turn.inputs)
     documents = await store.documents(db, policy)
+    comparison_policy: CustomerPolicy | None = None
     review = None
     evidence = None
-    approvals = []
+    approvals: list[tuple[CustomerPolicy, datetime]] = []
     if not {"wording", "schedule"} <= {
         document.kind for document in documents if document.state == "ready"
     }:
@@ -124,6 +125,7 @@ async def evaluate(
                     other = await store.owned(
                         db, policy.owner_id, inputs.comparison_policy_id, nowait=True
                     )
+                    comparison_policy = other
                     other_active = await reviews.active_rules(db, other)
                     if not (policy.employer or other.employer):
                         result = calculations.hold(
@@ -150,8 +152,9 @@ async def evaluate(
                         other_rules, other_evidence = other_active
                         approvals.append((other, datetime.fromisoformat(
                             other_evidence["approval_expires_at"])))
-                        result = comparisons.conflicts(other_rules)
-                        if result:
+                        other_conflict = comparisons.conflicts(other_rules)
+                        if other_conflict:
+                            result = other_conflict
                             for ref in result.supporting:
                                 ref.update(
                                     policy_id=str(other.id),
@@ -197,7 +200,9 @@ async def evaluate(
             report = render_private_policy_report(result.statements, result.calculations)
             checked_documents = documents
             if turn.topic == "employer_compare" and inputs.comparison_policy_id:
-                checked_documents = [*documents, *await store.documents(db, other)]
+                if comparison_policy is None:
+                    raise ValueError("Comparison policy was not verified")
+                checked_documents = [*documents, *await store.documents(db, comparison_policy)]
             if not approve_report(report, checked_documents):
                 raise ValueError("Private report did not pass release checks")
         except (ValueError, KeyError):
@@ -214,7 +219,7 @@ async def evaluate(
             review = await reviews.request(db, approved_policy)
             report = {"explanation": result.explanation, "claims": [], "calculations": []}
     held = result.status != "answered"
-    supporting = []
+    supporting: list[dict[str, Any]] = []
     if result.supporting and evidence:
         from app.graph.nodes.explanation_report import render_private_policy_report
 

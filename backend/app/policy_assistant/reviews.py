@@ -177,7 +177,8 @@ async def validate_rules(db: AsyncSession, policy: CustomerPolicy, rules: Review
             )
         )
     )
-    used = {rule.member_id for rule in [*rules.waits, *rules.exclusions] if rule.member_id}
+    used = {rule.member_id for rule in rules.waits if rule.member_id}
+    used |= {rule.member_id for rule in rules.exclusions if rule.member_id}
     used |= {credit.member_id for credit in rules.continuity_credits}
     used |= {item.member_id for item in rules.coverage_dates if item.member_id}
     if rules.cover:
@@ -186,10 +187,13 @@ async def validate_rules(db: AsyncSession, policy: CustomerPolicy, rules: Review
         used |= set(rules.expense.member_ids)
     if not used <= members:
         raise WorkflowError(422, "Rules reference a member outside this private policy.")
-    for credit in [*rules.continuity_credits, *rules.coverage_dates]:
+    for ref_list in (
+        *(credit.references for credit in rules.continuity_credits),
+        *(cov_date.references for cov_date in rules.coverage_dates),
+    ):
         if not any(
             indexed[ref.document_id].kind in {"schedule", "endorsement"}
-            for ref in credit.references
+            for ref in ref_list
         ):
             raise WorkflowError(
                 422, "Personal continuity credit needs schedule or endorsement evidence."
@@ -213,14 +217,14 @@ async def validate_rules(db: AsyncSession, policy: CustomerPolicy, rules: Review
                 "A resolution must cite both sides and applicable "
                 "schedule or endorsement authority.",
             )
-    resolved = {item.name: item.value for item in rules.fact_resolutions}
-    coherent = {}
+    resolved: dict[str, str] = {item.name: item.value for item in rules.fact_resolutions}
+    coherent: dict[str, str] = {}
     for fact in rules.document_facts:
         values = {item.value for item in rules.document_facts if item.name == fact.name}
         if len(values) == 1:
             coherent[fact.name] = fact.value
     coherent.update(resolved)
-    expected = {}
+    expected: dict[str, str] = {}
     base_waits = [rule for rule in rules.waits if rule.benefit == "PED" and rule.condition is None]
     if base_waits:
         expected["base_ped_wait"] = f"{base_waits[0].period.count} {base_waits[0].period.unit}"

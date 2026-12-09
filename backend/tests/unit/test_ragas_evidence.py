@@ -2,9 +2,11 @@
 
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
+from eval import ragas_live
 from eval.free_runtime_live import observation_status, validate_resume
 from eval.ragas_live import (
     PipelineReportUnavailableError,
@@ -13,6 +15,29 @@ from eval.ragas_live import (
     generation_contexts,
     score_case,
 )
+
+
+@pytest.mark.asyncio
+async def test_live_eval_passes_matching_json_request_to_message_route(monkeypatch) -> None:
+    received = []
+
+    async def send(req, request, authenticated_user_id):
+        import json
+
+        assert authenticated_user_id is None
+        assert request.method == "POST"
+        assert json.loads(await request.body()) == req.model_dump(mode="json")
+        received.append(req.user_message)
+        return SimpleNamespace(reply="Please clarify your health-cover question.")
+
+    monkeypatch.setattr(ragas_live, "send_message", send)
+    monkeypatch.setattr(ragas_live._app_graph, "aget_state", AsyncMock(return_value=None))
+    result = await ragas_live.run_pipeline_case({
+        "id": "case_07_ambiguous_intent",
+        "input": {"user_message": "Can you help me?"},
+    })
+    assert len(received) == 1
+    assert result["answer_source"] == "clarification_response"
 
 
 def test_generation_evidence_includes_sourced_policy_terms() -> None:

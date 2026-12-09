@@ -13,10 +13,10 @@ from app.policy_assistant.contracts import AnswerInputs, ReviewedRules
 class Evaluation:
     status: str
     explanation: str = ""
-    statements: list[dict[str, Any]] = field(default_factory=list)
-    missing: list[dict[str, Any]] = field(default_factory=list)
-    calculations: list[dict[str, Any]] = field(default_factory=list)
-    supporting: list[dict[str, Any]] = field(default_factory=list)
+    statements: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    missing: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    calculations: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    supporting: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
 
 
 def need(key: str, label: str, kind: str = "date") -> Evaluation:
@@ -75,7 +75,7 @@ def waiting(rules: ReviewedRules, member: Any, inputs: AnswerInputs) -> Evaluati
     if rule.condition:
         from app.policy_assistant.conditions import member_disclosures
 
-        disclosures, complete = member_disclosures(member, inputs)
+        disclosures, _complete = member_disclosures(member, inputs)
         if not any(item.get("condition", "").casefold() == condition for item in disclosures):
             return need(
                 "disclosures",
@@ -341,7 +341,7 @@ def expense(rules: ReviewedRules, member: Any, inputs: AnswerInputs) -> Evaluati
                 "The room bill must match the supplied days multiplied by the actual daily rate."
             )
         ratio = min(Decimal(1), Decimal(rule.room_cap_per_day_paise) / inputs.room_rate_paise)
-    steps = []
+    steps: list[dict[str, Any]] = []
     eligible = 0
     bill_total = sum(line.amount_paise for line in inputs.bill)
     for line in inputs.bill:

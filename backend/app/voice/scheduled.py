@@ -1,9 +1,12 @@
 """Bounded recovery contract. PostgreSQL remains the source of authority."""
 
+from __future__ import annotations
+
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, true
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.models.db.voice import VoiceSession
@@ -19,7 +22,9 @@ def utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-async def recover_session(factory, settings: Settings, target: uuid.UUID) -> dict:
+async def recover_session(
+    factory: async_sessionmaker[AsyncSession], settings: Settings, target: uuid.UUID
+) -> dict[str, int | None]:
     # No retry-all wrapper: managed operations retain uncertain external effects.
     await recover_once(factory, settings, target=target)
     await process_events(factory, settings, target=target)
@@ -46,7 +51,9 @@ async def recover_session(factory, settings: Settings, target: uuid.UUID) -> dic
         return {"next_at": int(due.timestamp() * 1000)}
 
 
-async def discover(factory, settings: Settings, after: uuid.UUID | None) -> dict:
+async def discover(
+    factory: async_sessionmaker[AsyncSession], settings: Settings, after: uuid.UUID | None
+) -> dict[str, list[str] | str | None]:
     # Keyset pagination avoids starving sessions after the first batch.
     async with factory() as db:
         rows = (await db.scalars(
@@ -55,7 +62,7 @@ async def discover(factory, settings: Settings, after: uuid.UUID | None) -> dict
                        VoiceManagedOperation.session_id == VoiceSession.id)
             .where(or_(VoiceSession.state.in_(OPEN_STATES),
                        VoiceManagedOperation.phase != "ended"),
-                   VoiceSession.id > after if after else True)
+                   VoiceSession.id > after if after else true())
             .order_by(VoiceSession.id).limit(21)
         )).all()
     # Unmatched events and retention are global bounded maintenance duties.

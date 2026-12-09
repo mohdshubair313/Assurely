@@ -59,6 +59,8 @@ dev = [
     "pytest-cov>=6.0.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
+    "pyright==1.1.414",
+    "pre-commit>=4.0",
 ]
 
 eval = [
@@ -72,6 +74,11 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "SIM"]
 
+[tool.ruff.lint.per-file-ignores]
+# This opt-in fixture must clear real credentials/configure its isolated environment
+# before importing application modules (which construct settings at import time).
+"tests/private_policy_browser_server.py" = ["E402"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
@@ -79,6 +86,7 @@ testpaths = ["tests"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
+mypy_path = "typings"
 plugins = ["pydantic.mypy"]
 
 [tool.setuptools.packages.find]

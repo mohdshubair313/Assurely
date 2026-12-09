@@ -13,7 +13,7 @@ import logging
 import uuid
 from collections.abc import Callable
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -32,7 +32,7 @@ async def recover_once(
     async with factory() as db:
         now = await service.now(db)
         due = select(VoiceSession.user_id).where(
-            VoiceSession.id == target if target else True,
+            VoiceSession.id == target if target else true(),
             VoiceSession.provider == "mock",
             or_(
                 and_(VoiceSession.state == "active", VoiceSession.expires_at <= now),

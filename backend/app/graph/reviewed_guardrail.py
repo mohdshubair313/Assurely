@@ -29,6 +29,8 @@ async def validate_reviewed_draft(state: SessionState, issuer: str) -> list[dict
     Exceptions are sanitized by the calling node; no failure grants approval.
     """
     snapshot = copy.deepcopy(state)
+    if "draft_output" not in snapshot or "reviewed_comparison_request" not in snapshot:
+        raise ValueError("Scoped reviewed draft is required")
     draft = snapshot["draft_output"]
     allowed = {"stage", "publication_gate", "publication_gate_reason", "need_fit_view",
                "cited_facts", "evidence_conflicts", "total_policies_evaluated",

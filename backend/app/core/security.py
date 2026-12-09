@@ -132,8 +132,8 @@ def _verify_token(credentials: HTTPAuthorizationCredentials) -> uuid.UUID:
             # all time claims. Preserve Assurely's stricter application contract.
             if (
                 claims["iss"] != issuer
+                or type(claims["v"]) is not int
                 or claims["v"] != 2
-                or isinstance(claims["v"], bool)
                 or not isinstance(claims["sub"], str)
                 or not re.fullmatch(r"user_[A-Za-z0-9]{1,240}", claims["sub"])
                 or not isinstance(claims["sid"], str)

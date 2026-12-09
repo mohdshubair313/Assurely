@@ -182,7 +182,7 @@ def _report(row: AdvisorReport) -> dict[str, Any]:
 
 
 async def _latest(db: AsyncSession, digest: str) -> AdvisorDecision | None:
-    return await db.scalar(
+    row: AdvisorDecision | None = await db.scalar(
         select(AdvisorDecision)
         .where(
             AdvisorDecision.report_digest == digest,
@@ -190,6 +190,7 @@ async def _latest(db: AsyncSession, digest: str) -> AdvisorDecision | None:
         .order_by(AdvisorDecision.revision.desc())
         .limit(1)
     )
+    return row
 
 
 def _receipt(event: AdvisorDecision) -> dict[str, Any]:

@@ -493,8 +493,8 @@ async def compare_verify_node(state: SessionState) -> dict[str, Any]:
         entry: dict[str, Any] = {
             "policy_document_id": str(doc.id),
             "policy_terms_id": str(terms.id),
-            "document_version_hash": str(doc.version_hash),
-            "version_hash": str(terms.version_hash),
+            "document_version_hash": doc.version_hash,
+            "version_hash": terms.version_hash,
             "insurer": doc.insurer,
             "product_name": doc.product_name,
             "eligible": eligible,

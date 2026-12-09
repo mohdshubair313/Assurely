@@ -2,8 +2,9 @@ import asyncio
 import ssl
 
 import pytest
-from app.db.workers_session import WorkersSessionFactory, workers_engine
 from sqlalchemy import create_engine, text
+
+from app.db.workers_session import WorkersSessionFactory, workers_engine
 
 
 @pytest.mark.asyncio

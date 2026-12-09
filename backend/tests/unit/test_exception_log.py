@@ -292,7 +292,7 @@ def test_screening_exception_reuses_request_correlation_and_profile_context(
     monkeypatch.setattr(exception_log, "safe_exception", observe_scrub_context)
     session_id = "11111111-2222-4333-8444-555555555555"
     with correlation_scope(session_id) as turn:
-        original_profile = {"name": fake_profile}
+        original_profile: dict[str, object] = {"name": fake_profile}
         turn.profile_snapshot = original_profile
         with patch.object(
             ingestion_screening,
@@ -385,7 +385,7 @@ def test_non_allowlisted_exception_scrubs_profile_values(logs, monkeypatch) -> N
     fake_aadhaar = "1234 5678 9012"
     fake_pan = "ABCDE1234F"
 
-    profile = {
+    profile: dict[str, object] = {
         "name": fake_name,
         "phone": fake_phone,
         "email": fake_email,

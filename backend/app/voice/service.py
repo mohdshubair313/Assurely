@@ -77,9 +77,12 @@ class VoiceSessionService:
 
     @staticmethod
     async def lock_entitlement(db: AsyncSession, user_id: uuid.UUID) -> VoiceEntitlement | None:
-        return await db.scalar(
-            select(VoiceEntitlement).where(VoiceEntitlement.user_id == user_id).with_for_update()
+        row: VoiceEntitlement | None = await db.scalar(
+            select(VoiceEntitlement)
+            .where(VoiceEntitlement.user_id == user_id)
+            .with_for_update()
         )
+        return row
 
     @staticmethod
     async def now(db: AsyncSession) -> datetime:
@@ -267,7 +270,7 @@ class VoiceSessionService:
                 .select_from(VoiceSession)
                 .where(VoiceSession.user_id == user_id, VoiceSession.state.in_(OPEN_STATES))
             )
-            if int(active or 0) >= ent.concurrency_limit:
+            if (active or 0) >= ent.concurrency_limit:
                 raise HTTPException(409, "The concurrent voice session limit has been reached.")
             reserve = min(
                 ent.max_call_seconds,
@@ -448,7 +451,7 @@ class VoiceSessionService:
                         ent.included_seconds - ent.reserved_seconds - ent.consumed_seconds
                     )
                     // 60,
-                    active_sessions=int(active or 0),
+                    active_sessions=active or 0,
                     concurrency_limit=ent.concurrency_limit,
                     max_call_seconds=ent.max_call_seconds,
                     prototype_label="Local synthetic demo. No microphone or audio is connected.",

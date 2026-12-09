@@ -78,9 +78,9 @@ async def update_consent(
         # Same order as voice start/end/recovery: entitlement before consent/session mutations.
         # No microphone/vendor consent is inferred from this separate synthetic-demo purpose.
         voice_entitlement = None
-        if voice_scope:
-            from app.voice.service import VoiceSessionService
+        from app.voice.service import VoiceSessionService
 
+        if voice_scope:
             voice_entitlement = await VoiceSessionService.lock_entitlement(db, req.user_id)
         if req.action == "grant":
             # Keep previous receipts; replace an old active version rather than relabel it.

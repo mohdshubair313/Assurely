@@ -24,13 +24,15 @@ from pathlib import Path
 from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
+from starlette.requests import Request
 
-from app.api.v1.message import MessageRequest, _app_graph, send_message
+from app.api.v1.message import MessageRequest, send_message
+from app.api.v1.message import _app_graph as _app_graph
 from app.core.config import get_settings
 from app.core.correlation import correlation_scope
 from app.graph.nodes.explanation_report import _evidence_catalog
 from app.graph.state import SessionState
-from app.main import app
+from app.main import app as app
 
 logger = logging.getLogger("ragas_live")
 EVAL_DIR = Path(__file__).parent
@@ -121,7 +123,7 @@ def install_ragas_langchain_compatibility() -> None:
     except ImportError:
         community_llms = None
     if community_llms is not None and not hasattr(community_llms, "VertexAI"):
-        community_llms.VertexAI = type("LegacyVertexAIModel", (), {})  # type: ignore[attr-defined]
+        community_llms.VertexAI = type("LegacyVertexAIModel", (), {})
 
 
 def load_cases() -> list[dict[str, Any]]:
@@ -170,8 +172,21 @@ async def run_pipeline_case(case: dict[str, Any]) -> dict[str, Any]:
 
     while True:
         with correlation_scope(session_id) as turn:
+            message = MessageRequest(session_id=session_id, user_message=pending_message)
+
+            async def receive_request(message: MessageRequest = message) -> dict[str, Any]:
+                return {
+                    "type": "http.request",
+                    "body": message.model_dump_json().encode("utf-8"),
+                    "more_body": False,
+                }
+
             final_response = await send_message(
-                MessageRequest(session_id=session_id, user_message=pending_message),
+                message,
+                request=Request(
+                    {"type": "http", "method": "POST", "path": "/v1/message"},
+                    receive=receive_request,
+                ),
                 authenticated_user_id=None,
             )
             turn_ids.append(
@@ -241,8 +256,8 @@ async def run_pipeline_case(case: dict[str, Any]) -> dict[str, Any]:
         "intent": state.get("intent"),
         "missing_field_count": len(state.get("missing_fields") or []),
         "report_status": (output.get("report_status") if isinstance(output, dict) else None),
-        "delivery_hold": bool(state.get("delivery_hold", True)),
-        "approved": bool(state.get("approved", False)),
+        "delivery_hold": state.get("delivery_hold", True),
+        "approved": state.get("approved", False),
     }
 
 

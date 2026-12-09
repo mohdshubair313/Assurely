@@ -7,7 +7,7 @@ credential. Each capability goes through the publication service on every reques
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from pydantic import Field, model_validator
 from sqlalchemy import select
@@ -134,24 +134,30 @@ async def _compare(
     # Use one final timestamp across every capability, including an earlier
     # result whose approval may have expired during a later result's checks.
     checked_at = datetime.now(UTC)
-    entries = []
+    entries: list[dict[str, Any]] = []
+    statuses: list[str] = []
     for item in request.items:
-        selected_entry = result_by_digest.get(item.publication_digest)
+        selected_entry: dict[str, Any] | None = result_by_digest.get(item.publication_digest)
         if selected_entry is None:
+            selected_caps: list[dict[str, Any]] = [
+                _unavailable(cap, "not_found") for cap in item.capabilities
+            ]
             selected_entry = {
                 "publication_digest": item.publication_digest,
                 "scenario": item.context.model_dump(mode="json"),
-                "capabilities": [_unavailable(cap, "not_found") for cap in item.capabilities],
+                "capabilities": selected_caps,
             }
-        for index, capability in enumerate(selected_entry["capabilities"]):
-            if capability["status"] == "available":
-                expiry = datetime.fromisoformat(capability["expires_at"])
+        else:
+            selected_caps = cast(list[dict[str, Any]], selected_entry["capabilities"])
+        for index, entry_cap in enumerate(selected_caps):
+            if entry_cap["status"] == "available":
+                expiry = datetime.fromisoformat(str(entry_cap["expires_at"]))
                 if expiry <= checked_at:
-                    selected_entry["capabilities"][index] = _unavailable(
-                        capability["capability"], "expired"
+                    selected_caps[index] = _unavailable(
+                        cast(Capability, entry_cap["capability"]), "expired"
                     )
+        statuses.extend(str(item_cap["status"]) for item_cap in selected_caps)
         entries.append(selected_entry)
-    statuses = [cap["status"] for item in entries for cap in item["capabilities"]]
     available = sum(status == "available" for status in statuses)
     status = "complete" if available == len(statuses) else "partial" if available else "unavailable"
     return {

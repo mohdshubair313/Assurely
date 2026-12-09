@@ -358,12 +358,14 @@ async def archive(db: AsyncSession, policy: CustomerPolicy) -> dict[str, bool]:
     for document in await documents(db, policy):
         document.state, document.content = "deleted", b""
         document.pages, document.candidates, document.filename = [], {}, "deleted.pdf"
-    for model in (CustomerMember, CustomerPolicyTurn):
-        for row in await db.scalars(select(model).where(model.policy_id == policy.id)):
-            if isinstance(row, CustomerMember):
-                row.name, row.details = "Deleted member", {}
-            else:
-                row.question, row.inputs, row.response = "Deleted question", {}, {}
+    for member_row in await db.scalars(
+        select(CustomerMember).where(CustomerMember.policy_id == policy.id)
+    ):
+        member_row.name, member_row.details = "Deleted member", {}
+    for turn_row in await db.scalars(
+        select(CustomerPolicyTurn).where(CustomerPolicyTurn.policy_id == policy.id)
+    ):
+        turn_row.question, turn_row.inputs, turn_row.response = "Deleted question", {}, {}
     for terms in await db.scalars(
         select(PolicyTerms).where(PolicyTerms.customer_policy_id == policy.id)
     ):

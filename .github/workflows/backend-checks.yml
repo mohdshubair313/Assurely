@@ -1,0 +1,42 @@
+name: Backend checks
+
+on:
+  push:
+    paths: ['backend/**', 'pyrightconfig.json', '.github/workflows/backend-checks.yml']
+  pull_request:
+    paths: ['backend/**', 'pyrightconfig.json', '.github/workflows/backend-checks.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ENVIRONMENT: development
+      DEPLOYMENT_MODE: public
+      AUTH_PROVIDER: legacy_oidc
+      DATABASE_URL: postgresql+asyncpg://test:test@127.0.0.1:5432/test
+      LANGFUSE_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            backend/pyproject.toml
+            backend/constraints-production.txt
+      - name: Install tested runtime and development dependencies
+        run: |
+          python -m venv backend/venv
+          backend/venv/bin/python -m pip install -c backend/constraints-production.txt -e './backend[dev,workers]'
+          echo "$PWD/backend/venv/bin" >> "$GITHUB_PATH"
+      - name: Check dependency consistency
+        run: python -m pip check
+      - name: Check every backend source file
+        run: python backend/tools/check_backend.py
+      - name: Unit tests
+        working-directory: backend
+        run: python -m pytest tests/unit -q

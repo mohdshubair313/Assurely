@@ -6,13 +6,13 @@ from app.policy_assistant.calculations import Evaluation, hold, need, refs_for
 from app.policy_assistant.contracts import AnswerInputs, ReviewedRules
 
 
-def member_disclosures(member: Any, inputs: AnswerInputs) -> tuple[list[dict], bool]:
-    values = (
+def member_disclosures(member: Any, inputs: AnswerInputs) -> tuple[list[dict[str, Any]], bool]:
+    values: list[dict[str, Any]] = (
         [item.model_dump(mode="json") for item in inputs.disclosures]
         if inputs.disclosures is not None
         else member.details.get("disclosures", [])
     )
-    complete = (
+    complete = bool(
         inputs.disclosures_complete
         if inputs.disclosures_complete is not None
         else member.details.get("disclosures_complete", False)

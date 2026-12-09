@@ -170,7 +170,7 @@ class ManagedVoiceService(VoiceSessionService):
                 or ent.included_seconds - ent.reserved_seconds - ent.consumed_seconds < cap
             ):
                 raise HTTPException(402, "No sufficient development allowance is available.")
-            if int(active or 0) >= ent.concurrency_limit:
+            if (active or 0) >= ent.concurrency_limit:
                 raise HTTPException(409, "A voice session is already open.")
             session = VoiceSession(
                 id=uuid.uuid4(),
@@ -363,21 +363,30 @@ class ManagedVoiceService(VoiceSessionService):
             await db.commit()
         # Unknown outcomes retain the committed reservation and operation receipt.
         try:
-            result: Any
+            from app.voice.managed_provider import (
+                ManagedConnection,
+                ManagedSession,
+                ManagedStatus,
+            )
+
+            created: ManagedSession | None = None
+            status_result: ManagedStatus | None = None
+            connection_result: ManagedConnection | None = None
+            terminated: ManagedStatus | None = None
             token = (
                 SecretStr(self.cipher().decrypt(encrypted.encode()).decode()) if encrypted else None
             )
             if action == "creating":
-                result = await self.provider.create(session_id, min(cap, 1800))
+                created = await self.provider.create(session_id, min(cap, 1800))
             elif action == "binding":
                 assert token is not None
-                result = await self.provider.status(token)
+                status_result = await self.provider.status(token)
             elif action == "connecting":
                 assert token is not None
-                result = await self.provider.connect(token)
+                connection_result = await self.provider.connect(token)
             else:
                 assert token is not None
-                result = await self.provider.terminate(token)
+                terminated = await self.provider.terminate(token)
             async with self.factory() as db:
                 _, session, call, op = await self.locked(db, owner, session_id)
                 if op.phase != action or not same_lease(op.lease_until, claimed_lease):
@@ -387,43 +396,43 @@ class ManagedVoiceService(VoiceSessionService):
                     op.phase, op.lease_until = "ended", None
                     await db.commit()
                     return
-                if action == "creating":
+                if created is not None:
                     op.encrypted_token = (
                         self.cipher()
-                        .encrypt(result.session_token.get_secret_value().encode())
+                        .encrypt(created.session_token.get_secret_value().encode())
                         .decode()
                     )
                     # Provider expiry is an upper bound, never a reason to extend reservation.
-                    session.expires_at = min(session.expires_at, result.expires_at)
+                    session.expires_at = min(session.expires_at, created.expires_at)
                     op.phase = "created"
-                elif action == "binding":
-                    if result.status not in ("created", "agent_ready"):
+                elif status_result is not None:
+                    if status_result.status not in ("created", "agent_ready"):
                         raise VaaniError("unexpected_managed_state")
                     if call is None:
                         db.add(
                             VoiceProviderCall(
                                 session_id=session_id,
-                                room=result.room_name,
-                                agent_id=result.agent_id,
+                                room=status_result.room_name,
+                                agent_id=status_result.agent_id,
                                 synthetic=True,
                                 phase="ready",
                                 last_response_id=0,
                             )
                         )
-                        session.provider_call_id = session.room_id = result.room_name
-                    elif call.room != result.room_name:
+                        session.provider_call_id = session.room_id = status_result.room_name
+                    elif call.room != status_result.room_name:
                         raise VaaniError("room_mismatch")
                     op.phase = "ready"
-                elif action == "connecting":
-                    if not call or call.room != result.room_name:
+                elif connection_result is not None:
+                    if not call or call.room != connection_result.room_name:
                         raise VaaniError("room_mismatch")
                     op.encrypted_connection = (
                         self.cipher()
                         .encrypt(
                             json.dumps(
                                 {
-                                    "lk_url": result.lk_url,
-                                    "lk_token": result.lk_token.get_secret_value(),
+                                    "lk_url": connection_result.lk_url,
+                                    "lk_token": connection_result.lk_token.get_secret_value(),
                                 }
                             ).encode()
                         )
@@ -431,7 +440,8 @@ class ManagedVoiceService(VoiceSessionService):
                     )
                     op.phase = "connected"
                 else:
-                    if call and result.room_name != call.room:
+                    assert terminated is not None
+                    if call and terminated.room_name != call.room:
                         raise VaaniError("room_mismatch")
                     op.phase = "awaiting_usage"
                     op.encrypted_connection = None

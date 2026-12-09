@@ -62,6 +62,9 @@ async def check_reviewed_delivery(
     # Isolate the exact in-flight snapshot from mutable checkpoint dictionaries.
     snapshot = cast(SessionState, copy.deepcopy(state))
     try:
+        if ("output" not in snapshot or "draft_output" not in snapshot
+                or "reviewed_comparison_request" not in snapshot):
+            raise ValueError("Reviewed report state is incomplete")
         original, unavailable = reviewed_evidence(snapshot)
         report = snapshot["output"]
         metadata = report["reviewed_report"]

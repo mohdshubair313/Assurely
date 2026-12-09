@@ -12,7 +12,7 @@ import logging
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -47,22 +47,25 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, (Decimal, uuid.UUID)):
         return str(value)
     if isinstance(value, dict):
-        return {str(key): _json_safe(item) for key, item in value.items()}
+        mapping = cast(dict[object, object], value)
+        return {str(key): _json_safe(item) for key, item in mapping.items()}
     if isinstance(value, (list, tuple, set)):
-        return [_json_safe(item) for item in value]
+        seq = cast(list[object] | tuple[object, ...] | set[object], value)
+        return [_json_safe(item) for item in seq]
     return str(value)
 
 
 def _sources_per_claim(state: SessionState) -> dict[str, list[dict[str, Any]]]:
     sources: dict[str, list[dict[str, Any]]] = {}
-    evidence = list(state.get("retrieved_facts", []))
+    evidence: list[Any] = list(state.get("retrieved_facts", []))
     evidence.extend(state.get("draft_output", {}).get("cited_facts", []))
     for group in state.get("hidden_clauses", []):
         evidence.extend(group.get("clauses", []))
-    for claim in evidence:
-        if not isinstance(claim, dict):
+    for raw_claim in evidence:
+        if not isinstance(raw_claim, dict):
             continue
-        text = claim.get("claim") or claim.get("clause")
+        claim = cast(dict[str, Any], raw_claim)
+        text: Any = claim.get("claim") or claim.get("clause")
         if not text:
             continue
         sources.setdefault(str(text), []).append(
@@ -84,15 +87,17 @@ def _pick(value: Any, keys: tuple[str, ...]) -> dict[str, Any]:
     """Project known audit fields; never copy an entire scenario or state."""
     if not isinstance(value, dict):
         return {}
-    return {key: _json_safe(value[key]) for key in keys if value.get(key) is not None}
+    mapping = cast(dict[str, object], value)
+    return {key: _json_safe(mapping[key]) for key in keys if mapping.get(key) is not None}
 
 
 def _references(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         return []
+    refs = cast(list[object], value)
     return [
         _pick(ref, ("source_id", "pdf_page", "clause", "quote", "url", "sha256"))
-        for ref in value if isinstance(ref, dict)
+        for ref in refs if isinstance(ref, dict)
     ]
 
 
@@ -107,86 +112,105 @@ def _reviewed_provenance(
     here: that would rewrite the evidence used by this particular graph turn.
     """
     draft = state.get("draft_output") or {}
-    comparison = draft.get("reviewed_comparison")
+    raw_comparison: Any = draft.get("reviewed_comparison")
     if (
         state.get("input_status") == "rejected"
         or state.get("missing_fields")
         or state.get("intent") != "health"
         or draft.get("stage") != "compare_verify"
-        or not isinstance(comparison, dict)
-        or comparison.get("scope") != "reviewed_graph_comparison"
+        or not isinstance(raw_comparison, dict)
     ):
         return None, [], {}
+    comparison = cast(dict[str, Any], raw_comparison)
+    if comparison.get("scope") != "reviewed_graph_comparison":
+        return None, [], {}
     audit = _pick(comparison, ("status", "checked_at"))
+    audit_items: list[dict[str, Any]] = []
     audit.update(
         scope="historical_reviewed_comparison",
         requires_fresh_lookup=True,
         customer_delivery_authorized=False,
         scenario_inputs_recorded=False,
-        items=[],
+        items=audit_items,
     )
     versions: list[dict[str, Any]] = []
     sources: dict[str, list[dict[str, Any]]] = {}
-    items = comparison.get("items")
-    for item_index, item in enumerate(items if isinstance(items, list) else []):
-        if not isinstance(item, dict):
+    raw_items: Any = comparison.get("items")
+    items_seq = cast(list[object], raw_items) if isinstance(raw_items, list) else []
+    for item_index, raw_item in enumerate(items_seq):
+        if not isinstance(raw_item, dict):
             continue
+        item = cast(dict[str, Any], raw_item)
         entry = _pick(item, ("publication_digest",))
-        entry["capabilities"] = []
-        capabilities = item.get("capabilities")
-        for cap_index, cap in enumerate(capabilities if isinstance(capabilities, list) else []):
-            if not isinstance(cap, dict):
+        entry_caps: list[dict[str, Any]] = []
+        entry["capabilities"] = entry_caps
+        raw_caps: Any = item.get("capabilities")
+        caps_seq = cast(list[object], raw_caps) if isinstance(raw_caps, list) else []
+        for cap_index, raw_cap in enumerate(caps_seq):
+            if not isinstance(raw_cap, dict):
                 continue
+            cap = cast(dict[str, Any], raw_cap)
             record = _pick(cap, (
                 "capability", "status", "reason", "checked_at", "expires_at",
                 "policy_terms_id", "storage_scope", "verification_scope",
             ))
-            record["facts"] = []
-            entry["capabilities"].append(record)
+            record_facts: list[dict[str, Any]] = []
+            record["facts"] = record_facts
+            entry_caps.append(record)
             # Unavailable results cannot carry leftover facts or review evidence.
             if cap.get("status") != "available":
                 continue
-            scope = cap.get("scope_review") or {}
-            record["scope_review"] = _pick(scope, ("last_verified", "verification_event_id"))
-            if isinstance(scope, dict):
+            raw_scope: Any = cap.get("scope_review") or {}
+            scope_review = _pick(raw_scope, ("last_verified", "verification_event_id"))
+            record["scope_review"] = scope_review
+            if isinstance(raw_scope, dict):
+                scope = cast(dict[str, Any], raw_scope)
                 for key in ("applicability_evidence", "condition_evidence"):
-                    record["scope_review"][key] = _references(scope.get(key))
+                    scope_review[key] = _references(scope.get(key))
                 for key in ("identity_note_mappings", "condition_note_mappings"):
-                    mappings = scope.get(key)
-                    record["scope_review"][key] = [
+                    raw_mappings: Any = scope.get(key)
+                    mappings_seq = (
+                        cast(list[object], raw_mappings) if isinstance(raw_mappings, list) else []
+                    )
+                    scope_review[key] = [
                         {**_pick(mapping, ("note_sha256", "disposition", "rationale")),
-                         "evidence": _references(mapping.get("evidence"))}
-                        for mapping in (mappings if isinstance(mappings, list) else [])
+                         "evidence": _references(
+                             cast(dict[str, Any], mapping).get("evidence")
+                         )}
+                        for mapping in mappings_seq
                         if isinstance(mapping, dict)
                     ]
             versions.append({
                 **_pick(item, ("publication_digest",)),
                 **_pick(cap, ("policy_terms_id", "capability", "storage_scope")),
-                **_pick(scope, ("verification_event_id", "last_verified")),
+                **_pick(raw_scope, ("verification_event_id", "last_verified")),
                 "record_status": "historical_reviewed_lookup",
             })
-            facts = cap.get("facts")
-            for fact_index, fact in enumerate(facts if isinstance(facts, list) else []):
-                if not isinstance(fact, dict):
+            raw_facts: Any = cap.get("facts")
+            facts_seq = cast(list[object], raw_facts) if isinstance(raw_facts, list) else []
+            for fact_index, raw_fact in enumerate(facts_seq):
+                if not isinstance(raw_fact, dict):
                     continue
+                fact = cast(dict[str, Any], raw_fact)
                 saved = _pick(fact, (
                     "name", "value", "last_verified", "verification_event_id", "policy_terms_id",
                 ))
-                saved["source"] = _references(fact.get("source"))
+                saved_sources = _references(fact.get("source"))
+                saved["source"] = saved_sources
                 # Structural presence is not a new approval or source validation.
                 saved["provenance_complete"] = bool(
                     saved.get("last_verified") and saved.get("verification_event_id")
                     and saved.get("verification_event_id")
-                    == record["scope_review"].get("verification_event_id")
-                    and saved.get("last_verified") == record["scope_review"].get("last_verified")
+                    == scope_review.get("verification_event_id")
+                    and saved.get("last_verified") == scope_review.get("last_verified")
                     and saved.get("policy_terms_id") == cap.get("policy_terms_id")
-                    and saved.get("policy_terms_id") and saved["source"]
+                    and saved.get("policy_terms_id") and saved_sources
                     and all(all(ref.get(k) for k in (
                         "source_id", "pdf_page", "sha256", "url", "quote",
                     ))
-                            for ref in saved["source"])
+                            for ref in saved_sources)
                 )
-                record["facts"].append(saved)
+                record_facts.append(saved)
                 # Position + digest + capability prevent same-name facts from
                 # different policies/scopes overwriting one another.
                 key = (f"reviewed:{item_index}:{cap_index}:{fact_index}:"
@@ -195,10 +219,10 @@ def _reviewed_provenance(
                     **saved,
                     "publication_digest": item.get("publication_digest"),
                     "capability": cap.get("capability"),
-                    "scope_review": record["scope_review"],
+                    "scope_review": scope_review,
                     "evidence_role": "lookup_fact_not_generated_claim",
                 }]
-        audit["items"].append(entry)
+        audit_items.append(entry)
     return audit, versions, sources
 
 
@@ -214,7 +238,7 @@ def _profile_memory_consent_granted(state: SessionState) -> bool:
 
 async def persist_memory_node(state: SessionState) -> dict[str, Any]:
     """Write the unconditional decision trace; never infer profile consent."""
-    raw_session_id = str(state.get("session_id") or "")
+    raw_session_id = state.get("session_id") or ""
     if not raw_session_id:
         raise ValueError("persist_memory requires a session_id")
     session_id = _database_session_id(raw_session_id)
@@ -256,42 +280,48 @@ async def persist_memory_node(state: SessionState) -> dict[str, Any]:
             # Record exactly the policy rows used by this turn. Re-querying only
             # null-expiry rows loses archived status evidence and can capture
             # policies that were never present in the generated comparison.
-            for item in draft.get("need_fit_view", []):
-                if not isinstance(item, dict):
+            for raw_view in draft.get("need_fit_view", []):
+                if not isinstance(raw_view, dict):
                     continue
+                view_item = cast(dict[str, Any], raw_view)
                 policy_versions.append(
                     {
-                        "policy_id": item.get("policy_document_id"),
-                        "policy_terms_id": item.get("policy_terms_id"),
-                        "product_name": item.get("product_name"),
-                        "document_version_hash": item.get("document_version_hash"),
-                        "terms_version_hash": item.get("version_hash"),
+                        "policy_id": view_item.get("policy_document_id"),
+                        "policy_terms_id": view_item.get("policy_terms_id"),
+                        "product_name": view_item.get("product_name"),
+                        "document_version_hash": view_item.get("document_version_hash"),
+                        "terms_version_hash": view_item.get("version_hash"),
                         "record_status": "active_comparison",
                     }
                 )
-            for item in draft.get("cited_facts", []):
-                if not isinstance(item, dict) or item.get("kind") != "policy_record_status":
+            for raw_cited in draft.get("cited_facts", []):
+                if not isinstance(raw_cited, dict):
+                    continue
+                cited_item = cast(dict[str, Any], raw_cited)
+                if cited_item.get("kind") != "policy_record_status":
                     continue
                 policy_versions.append(
                     {
-                        "policy_id": item.get("policy_document_id"),
-                        "policy_terms_id": item.get("policy_terms_id"),
-                        "product_name": item.get("product_name"),
-                        "document_version_hash": item.get("document_version_hash"),
-                        "terms_version_hash": item.get("version_hash"),
-                        "record_status": item.get("status"),
-                        "as_of": item.get("as_of"),
-                        "verification_scope": item.get("verification_scope"),
+                        "policy_id": cited_item.get("policy_document_id"),
+                        "policy_terms_id": cited_item.get("policy_terms_id"),
+                        "product_name": cited_item.get("product_name"),
+                        "document_version_hash": cited_item.get("document_version_hash"),
+                        "terms_version_hash": cited_item.get("version_hash"),
+                        "record_status": cited_item.get("status"),
+                        "as_of": cited_item.get("as_of"),
+                        "verification_scope": cited_item.get("verification_scope"),
                     }
                 )
 
         policy_versions.extend(reviewed_versions)
         sources = _sources_per_claim(analysis)
         sources.update(reviewed_sources)
-        llm_metadata = (
-            {"model_version": None, "prompt_version": None}
-            if input_rejected else current_llm_metadata()
-        )
+        llm_metadata: dict[str, str | None] = {
+            "model_version": None,
+            "prompt_version": None,
+        }
+        if not input_rejected:
+            llm_metadata = current_llm_metadata()
         profile = _json_safe(state.get("user_profile", {}))
         confidence_inputs = _json_safe(analysis.get("confidence_inputs", {}))
         if not confidence_inputs and analysis.get("confidence_score") is None:

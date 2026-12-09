@@ -76,8 +76,8 @@ def detect_structured_conflicts(
                 by_field[field].append({
                     "value": value,
                     "policy_terms_id": str(terms.id),
-                    "terms_version_hash": str(terms.version_hash),
-                    "document_version_hash": str(doc.version_hash),
+                    "terms_version_hash": terms.version_hash,
+                    "document_version_hash": doc.version_hash,
                     "effective_date": effective.isoformat(),
                     "expiry_date": terms.expiry_date.isoformat() if terms.expiry_date else None,
                     "source": f"policy_terms record {terms.id}",

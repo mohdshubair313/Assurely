@@ -12,7 +12,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit
 
 import httpx
@@ -28,13 +28,15 @@ def _event_id(state: SessionState) -> str:
 
     def material(value: Any) -> Any:
         if isinstance(value, dict):
+            mapping = cast(dict[object, object], value)
             return {
                 key: material(item)
-                for key, item in value.items()
+                for key, item in mapping.items()
                 if key not in {"generated_at", "retrieved_at"}
             }
         if isinstance(value, list):
-            return [material(item) for item in value]
+            items = cast(list[object], value)
+            return [material(item) for item in items]
         return value
 
     case = {
@@ -47,6 +49,9 @@ def _event_id(state: SessionState) -> str:
     }
     canonical = json.dumps(material(case), sort_keys=True, separators=(",", ":"), allow_nan=False)
     return "advisor-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+event_id = _event_id
 
 
 def _valid_destination(url: str, settings: Settings) -> bool:
@@ -98,16 +103,14 @@ async def dispatch_notification(
                 response = await client.post(url, json=payload, headers=headers)
                 if 200 <= response.status_code < 300:
                     try:
-                        ack = response.json()
+                        raw_ack: Any = response.json()
                     except ValueError:
-                        ack = None
-                    if (
-                        isinstance(ack, dict)
-                        and ack.get("queued") is True
-                        and ack.get("event_id") == event_id
-                    ):
-                        receipt.pop("error", None)
-                        return {**receipt, "status": "queued"}
+                        raw_ack = None
+                    if isinstance(raw_ack, dict):
+                        ack = cast(dict[str, object], raw_ack)
+                        if ack.get("queued") is True and ack.get("event_id") == event_id:
+                            receipt.pop("error", None)
+                            return {**receipt, "status": "queued"}
                     return {**receipt, "error": "invalid_acknowledgement"}
                 receipt["error"] = "receiver_rejected"
                 if response.status_code != 429 and response.status_code < 500:

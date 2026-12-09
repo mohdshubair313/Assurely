@@ -54,7 +54,7 @@ class MemberCommand(Command):
     request_key: uuid.UUID
     name: str = Field(min_length=1, max_length=80)
     coverage_start: date | None = None
-    disclosures: list[Disclosure] = Field(default_factory=list, max_length=30)
+    disclosures: list[Disclosure] = Field(default_factory=list[Disclosure], max_length=30)
     disclosures_complete: bool = False
 
 
@@ -167,16 +167,22 @@ class DisclosureGuidance(Command):
 
 class ReviewedRules(Command):
     document_match_confirmed: bool = False
-    waits: list[WaitRule] = Field(default_factory=list, max_length=30)
-    continuity_credits: list[ContinuityCredit] = Field(default_factory=list, max_length=30)
-    coverage_dates: list[CoverageAnchor] = Field(default_factory=list, max_length=40)
+    waits: list[WaitRule] = Field(default_factory=list[WaitRule], max_length=30)
+    continuity_credits: list[ContinuityCredit] = Field(
+        default_factory=list[ContinuityCredit], max_length=30
+    )
+    coverage_dates: list[CoverageAnchor] = Field(
+        default_factory=list[CoverageAnchor], max_length=40
+    )
     expense: ExpenseRules | None = None
     cover: CoverRules | None = None
-    exclusions: list[ExclusionRule] = Field(default_factory=list, max_length=30)
-    document_facts: list[DocumentFact] = Field(default_factory=list, max_length=100)
-    fact_resolutions: list[FactResolution] = Field(default_factory=list, max_length=10)
+    exclusions: list[ExclusionRule] = Field(default_factory=list[ExclusionRule], max_length=30)
+    document_facts: list[DocumentFact] = Field(default_factory=list[DocumentFact], max_length=100)
+    fact_resolutions: list[FactResolution] = Field(
+        default_factory=list[FactResolution], max_length=10
+    )
     disclosure_guidance: DisclosureGuidance | None = None
-    unresolved: list[str] = Field(default_factory=list, max_length=30)
+    unresolved: list[str] = Field(default_factory=list[str], max_length=30)
 
 
 class ReviewCommand(Command):
@@ -216,12 +222,12 @@ class AnswerInputs(Command):
     disclosures: list[Disclosure] | None = Field(default=None, max_length=30)
     disclosures_complete: bool | None = None
     declared_credit_days: int | None = Field(default=None, strict=True, ge=0, le=36500)
-    bill: list[BillLine] = Field(default_factory=list, max_length=100)
+    bill: list[BillLine] = Field(default_factory=list[BillLine], max_length=100)
     current_claim_reference: str | None = Field(default=None, min_length=1, max_length=100)
     room_days: int | None = Field(default=None, strict=True, ge=1, le=365)
     room_rate_paise: int | None = Field(default=None, strict=True, gt=0, le=10**10)
     history_confirmed: bool = False
-    claims: list[ClaimHistoryItem] = Field(default_factory=list, max_length=200)
+    claims: list[ClaimHistoryItem] = Field(default_factory=list[ClaimHistoryItem], max_length=200)
     comparison_policy_id: uuid.UUID | None = None
     comparison_member_id: uuid.UUID | None = None
     hospital: str | None = Field(default=None, max_length=200)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
 from app.graph.support_verdict import parse_verdict
 
@@ -13,7 +13,6 @@ COHORT = "multi-sentence-v1"
 
 def flattened(dataset: dict[str, Any]) -> dict[str, Any]:
     """Reuse the single-sentence validator without changing source metadata."""
-    result = {"name": dataset["name"], "labels_human_validated": False, "items": []}
     items: list[dict[str, Any]] = []
     for item in dataset["items"]:
         labels = {v["sentence_id"]: v["verdict"] for v in item["expectedOutput"]["verdicts"]}
@@ -29,8 +28,7 @@ def flattened(dataset: dict[str, Any]) -> dict[str, Any]:
                     "metadata": item["metadata"],
                 }
             )
-    result["items"] = items
-    return result
+    return {"name": dataset["name"], "labels_human_validated": False, "items": items}
 
 
 def validate_batch(dataset: dict[str, Any]) -> None:
@@ -38,24 +36,32 @@ def validate_batch(dataset: dict[str, Any]) -> None:
 
     if dataset.get("cohort") != COHORT or dataset.get("labels_human_validated") is not False:
         raise ValueError("Unknown batch cohort or falsely human-validated labels")
-    items = dataset.get("items")
-    if not isinstance(items, list) or not items:
+    raw_items = dataset.get("items")
+    if not isinstance(raw_items, list) or not raw_items:
         raise ValueError("Batch candidates are required")
-    seen = set()
-    for item in items:
-        if not isinstance(item, dict) or set(item) != {"id", "input", "expectedOutput", "metadata"}:
+    seen: set[str] = set()
+    for raw_item in cast(list[object], raw_items):
+        if not isinstance(raw_item, dict):
+            raise ValueError("Invalid batch fields")
+        item = cast(dict[str, Any], raw_item)
+        if set(item) != {"id", "input", "expectedOutput", "metadata"}:
             raise ValueError("Invalid batch fields")
         ident = item["id"]
         if not isinstance(ident, str) or not ident or ident in seen:
             raise ValueError("Invalid batch identity")
         seen.add(ident)
-        inputs = item["input"]
-        if not isinstance(inputs, list) or not 2 <= len(inputs) <= 32:
+        raw_inputs = item["input"]
+        if not isinstance(raw_inputs, list):
             raise ValueError("Batches must contain 2-32 sentences")
-        for sid, sentence in enumerate(inputs):
+        inputs = cast(list[object], raw_inputs)
+        if not 2 <= len(inputs) <= 32:
+            raise ValueError("Batches must contain 2-32 sentences")
+        for sid, raw_sentence in enumerate(inputs):
+            if not isinstance(raw_sentence, dict):
+                raise ValueError("Batch IDs must match runtime sentence positions")
+            sentence = cast(dict[str, Any], raw_sentence)
             if (
-                not isinstance(sentence, dict)
-                or type(sentence.get("sentence_id")) is not int
+                type(sentence.get("sentence_id")) is not int
                 or sentence["sentence_id"] != sid
             ):
                 raise ValueError("Batch IDs must match runtime sentence positions")
@@ -69,10 +75,11 @@ def summarize_batch(dataset: dict[str, Any], actual: dict[str, Any]) -> dict[str
     validate_batch(dataset)
     if set(actual) - {i["id"] for i in dataset["items"]}:
         raise ValueError("Unknown batch result")
-    values = {}
+    values: dict[str, dict[str, Any] | None] = {}
     case_correct = invalid = false_release = false_hold = 0
     for item in dataset["items"]:
-        output = actual.get(item["id"])
+        output: Any = actual.get(item["id"])
+        labels: dict[int, str]
         try:
             parsed = parse_verdict(json.dumps(output), "stop", set(range(len(item["input"]))))
             labels = {v["sentence_id"]: v["verdict"] for v in parsed["verdicts"]}

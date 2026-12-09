@@ -4,7 +4,7 @@ import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
-from typing import Annotated, TypeVar
+from typing import Annotated, Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import ValidationError
@@ -32,7 +32,7 @@ CommandType = TypeVar("CommandType", bound=Command)
 processing_slots = asyncio.Semaphore(2)
 
 
-def session_factory():
+def session_factory() -> Any:
     from app.db.session import AsyncSessionLocal
 
     return AsyncSessionLocal
@@ -81,7 +81,7 @@ async def command(request: Request, model: type[CommandType], limit: int = 65_53
 
 
 @router.get("")
-async def list_policies(owner: Owner, db: Database) -> dict:
+async def list_policies(owner: Owner, db: Database) -> dict[str, Any]:
     await store.consent(db, owner)
     policies = await db.scalars(
         select(CustomerPolicy)
@@ -96,24 +96,24 @@ async def list_policies(owner: Owner, db: Database) -> dict:
 
 
 @router.post("", status_code=201)
-async def create_policy(request: Request, owner: Owner, db: Database) -> dict:
+async def create_policy(request: Request, owner: Owner, db: Database) -> dict[str, Any]:
     return await store.create(db, owner, await command(request, PolicyCommand))
 
 
 @router.get("/{policy_id}")
-async def get_policy(policy_id: uuid.UUID, owner: Owner, db: Database) -> dict:
+async def get_policy(policy_id: uuid.UUID, owner: Owner, db: Database) -> dict[str, Any]:
     return await store.policy_view(db, await store.owned(db, owner, policy_id))
 
 
 @router.delete("/{policy_id}")
-async def delete_policy(policy_id: uuid.UUID, owner: Owner, db: Database) -> dict:
+async def delete_policy(policy_id: uuid.UUID, owner: Owner, db: Database) -> dict[str, Any]:
     return await store.archive(db, await store.owned(db, owner, policy_id, processing=False))
 
 
 @router.post("/{policy_id}/documents", status_code=201)
 async def upload_document(
     policy_id: uuid.UUID, request: Request, owner: Owner, db: Database
-) -> dict:
+) -> dict[str, Any]:
     policy = await store.owned(db, owner, policy_id)
     return await store.upload(db, policy, await command(request, UploadCommand, 5_600_000))
 
@@ -121,7 +121,7 @@ async def upload_document(
 @router.delete("/{policy_id}/documents/{document_id}")
 async def delete_document(
     policy_id: uuid.UUID, document_id: uuid.UUID, owner: Owner, db: Database
-) -> dict:
+) -> dict[str, Any]:
     policy = await store.owned(db, owner, policy_id, processing=False)
     document = await store.get_document(db, policy, document_id)
     document.state, document.content, document.filename = "deleted", b"", "deleted.pdf"
@@ -131,7 +131,9 @@ async def delete_document(
 
 
 @router.post("/{policy_id}/documents/{document_id}/process")
-async def process_document(policy_id: uuid.UUID, document_id: uuid.UUID, owner: Owner) -> dict:
+async def process_document(
+    policy_id: uuid.UUID, document_id: uuid.UUID, owner: Owner
+) -> dict[str, Any]:
     async with processing_slots:
         try:
             async with session_factory()() as db, db.begin():
@@ -176,13 +178,17 @@ async def download_document(
 
 
 @router.post("/{policy_id}/members", status_code=201)
-async def create_member(policy_id: uuid.UUID, request: Request, owner: Owner, db: Database) -> dict:
+async def create_member(
+    policy_id: uuid.UUID, request: Request, owner: Owner, db: Database
+) -> dict[str, Any]:
     policy = await store.owned(db, owner, policy_id)
     return await store.add_member(db, policy, await command(request, MemberCommand))
 
 
 @router.post("/{policy_id}/questions")
-async def ask_question(policy_id: uuid.UUID, request: Request, owner: Owner, db: Database) -> dict:
+async def ask_question(
+    policy_id: uuid.UUID, request: Request, owner: Owner, db: Database
+) -> dict[str, Any]:
     from app.policy_assistant.answers import question
 
     policy = await store.owned(db, owner, policy_id)
@@ -192,7 +198,7 @@ async def ask_question(policy_id: uuid.UUID, request: Request, owner: Owner, db:
 @router.post("/{policy_id}/voice-simulation")
 async def simulated_voice(
     policy_id: uuid.UUID, request: Request, owner: Owner, db: Database
-) -> dict:
+) -> dict[str, Any]:
     from app.policy_assistant.answers import question
 
     policy = await store.owned(db, owner, policy_id)
@@ -200,7 +206,7 @@ async def simulated_voice(
 
 
 @router.get("/{policy_id}/questions")
-async def conversation(policy_id: uuid.UUID, owner: Owner, db: Database) -> dict:
+async def conversation(policy_id: uuid.UUID, owner: Owner, db: Database) -> dict[str, Any]:
     from app.policy_assistant.answers import evaluate
 
     policy = await store.owned(db, owner, policy_id)
@@ -219,7 +225,9 @@ async def conversation(policy_id: uuid.UUID, owner: Owner, db: Database) -> dict
 
 
 @router.get("/{policy_id}/questions/{turn_id}")
-async def read_answer(policy_id: uuid.UUID, turn_id: uuid.UUID, owner: Owner, db: Database) -> dict:
+async def read_answer(
+    policy_id: uuid.UUID, turn_id: uuid.UUID, owner: Owner, db: Database
+) -> dict[str, Any]:
     from app.policy_assistant.answers import evaluate
 
     policy = await store.owned(db, owner, policy_id)

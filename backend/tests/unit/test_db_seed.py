@@ -33,7 +33,8 @@ def test_seed_policies_structure() -> None:
         # Rate table must cover common age brackets
         rate_table: dict[str, Any] = cast(dict[str, Any], terms["premium_rate_table_json"])
         assert "base_5L" in rate_table or "base_10L" in rate_table
-        sample_bracket: dict[str, int] = rate_table.get("base_10L", rate_table.get("base_5L", {}))
+        fallback = cast(dict[str, int], rate_table.get("base_5L", {}))
+        sample_bracket = cast(dict[str, int], rate_table.get("base_10L", fallback))
         assert "age_18_35" in sample_bracket
         assert "age_36_45" in sample_bracket
 

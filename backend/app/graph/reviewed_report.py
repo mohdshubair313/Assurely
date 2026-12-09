@@ -110,6 +110,8 @@ def reviewed_evidence(state: SessionState) -> tuple[list[dict[str, Any]], list[d
     Do not use a legacy/RAG fallback for incomplete reviewed evidence. Unknown
     capability outcomes are operational metadata, never sourced policy claims.
     """
+    if "draft_output" not in state or "reviewed_comparison_request" not in state:
+        raise ValueError("Invalid reviewed report evidence")
     _require(state.get("input_status") != "rejected" and not state.get("missing_fields"))
     _require(state.get("intent") == "health")
     draft = state["draft_output"]

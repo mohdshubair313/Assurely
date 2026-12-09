@@ -48,10 +48,16 @@ class Predicate(ClosedModel):
         if type(actual) is not type(self.value):
             return None
         if self.op == "eq":
-            return bool(actual == self.value)
+            eq_match: bool = actual == self.value
+            return eq_match
+        # Ordering is defined only for integer entry ages by typed_operand.
+        if type(actual) is not int or type(self.value) is not int:
+            return None
         if self.op == "gte":
-            return bool(actual >= self.value)
-        return bool(actual <= self.value)
+            gte_match: bool = actual >= self.value
+            return gte_match
+        lte_match: bool = actual <= self.value
+        return lte_match
 
 
 class Conditions(ClosedModel):

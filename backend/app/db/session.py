@@ -11,7 +11,7 @@ Uses ``asyncpg`` as the async Postgres driver.
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -56,7 +56,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency for obtaining an async database session."""
     async with AsyncSessionLocal() as session:
         try:
-            yield session
+            yield cast(AsyncSession, session)
             await session.commit()
         except Exception:
             await session.rollback()

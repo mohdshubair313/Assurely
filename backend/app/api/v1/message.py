@@ -52,6 +52,17 @@ def get_app_graph() -> Any:
     return _production_graph
 
 
+def set_production_graph(graph: Any) -> None:
+    """Attach or clear the lifespan-managed durable graph for production turns."""
+    global _production_graph
+    _production_graph = graph
+
+
+def has_production_graph() -> bool:
+    """Return whether a durable production graph is currently attached."""
+    return _production_graph is not None
+
+
 class MessageRequest(BaseModel):
     session_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     user_id: uuid.UUID | None = None

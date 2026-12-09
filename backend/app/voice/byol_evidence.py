@@ -32,8 +32,8 @@ from app.models.db.voice_lifecycle import VoiceManagedOperation
 from app.models.db.voice_provider import VoiceProviderCall
 from app.voice.byol import SAFE_RESPONSE, BindingDeniedError, ByolTurn, eligible
 from app.voice.case_binding import VoiceCaseBindingService, reviewed_caption_packet
-from app.voice.dialogue import _PHRASES as _DIALOGUE_PHRASES
-from app.voice.dialogue import _RESPONSES as _DIALOGUE_RESPONSES
+from app.voice.dialogue import DIALOGUE_PHRASES as _DIALOGUE_PHRASES
+from app.voice.dialogue import DIALOGUE_RESPONSES as _DIALOGUE_RESPONSES
 from app.voice.service import OPEN_STATES, request_digest
 
 MAX_ANSWER_CHARS = 12000
@@ -363,7 +363,7 @@ def _select_sentences(
         }
         words = [w for w in re.findall(r"[a-z0-9]{4,}", normalized) if w not in stop]
         if words:
-            matched_words = []
+            matched_words: list[int] = []
             for idx, sentence in enumerate(sentences):
                 haystack = (
                     str(sentence["text"]).lower()
@@ -560,7 +560,7 @@ class VoiceByolEvidenceService(VoiceCaseBindingService):
                 return None
             # Serialize the bounded durable write budget with the existing session lock.
             if (
-                int(
+                (
                     await db.scalar(
                         select(func.count())
                         .select_from(VoiceByolTurn)
@@ -763,9 +763,9 @@ class VoiceByolEvidenceService(VoiceCaseBindingService):
             )
             if not chosen:
                 raise HTTPException(409, "Selected report evidence is unavailable.")
-            spoken = []
+            spoken: list[str] = []
             for sentence in chosen:
-                sources = []
+                sources: list[str] = []
                 for citation in sentence["citations"]:
                     ref_detail = ""
                     if include_refs and citation.get("references"):
@@ -876,9 +876,10 @@ class VoiceByolEvidenceService(VoiceCaseBindingService):
                 raise BindingDeniedError()
             # Durable BEFORE network I/O: a timeout/crash is unknown, never unsent/replayed.
             row.state = "send_unknown"
-            row.attempted_at = await self.now(db)
+            attempted_at = await self.now(db)
+            row.attempted_at = attempted_at
             deadline = min(
-                prepared.expires_at, fresh.expires_at, row.attempted_at + timedelta(seconds=2)
+                prepared.expires_at, fresh.expires_at, attempted_at + timedelta(seconds=2)
             )
             packet = AuthorizedAnswer(
                 {

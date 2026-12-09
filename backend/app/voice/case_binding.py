@@ -200,7 +200,7 @@ class VoiceCaseBindingService(ManagedVoiceService):
         except WorkflowError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
         receipt = result["release_receipt"]
-        if row.release_receipt_id is not None and (
+        if (
             str(row.release_receipt_id) != receipt["id"]
             or str(row.advisor_event_id) != receipt["advisor_event_id"]
         ):

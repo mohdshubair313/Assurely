@@ -161,6 +161,7 @@ class PolicyVectorStore:
         """Attempt to connect to ChromaDB container."""
         try:
             import chromadb
+            import chromadb.errors as chroma_errors
 
             self._client = chromadb.HttpClient(
                 host=self.settings.chroma_host,
@@ -170,9 +171,9 @@ class PolicyVectorStore:
             # The deployed 0.6 service rejects that get-or-create request with
             # KeyError('_type'), even though ordinary collection reads work.
             missing_collection_errors = tuple(
-                getattr(chromadb.errors, name)
+                getattr(chroma_errors, name)
                 for name in ("InvalidCollectionException", "NotFoundError")
-                if hasattr(chromadb.errors, name)
+                if hasattr(chroma_errors, name)
             )
             try:
                 self._collection = self._client.get_collection(name="policy_clauses")

@@ -25,7 +25,6 @@ import re
 from typing import Any, TypeGuard
 
 from app.core.config import get_settings
-from app.graph.reviewed_guardrail import validate_reviewed_draft
 from app.graph.state import SessionState
 
 logger = logging.getLogger(__name__)
@@ -464,6 +463,8 @@ def evaluate_escalation(
 async def _reviewed_guardrail(state: SessionState) -> dict[str, Any]:
     """Approve scoped evidence only; an independent advisor must authorize release."""
     import asyncio
+
+    from app.graph.reviewed_guardrail import validate_reviewed_draft
 
     notes = ["Reviewed scope: selected product facts only; no personal eligibility, "
              "premium, calculator or claim-payment approval."]

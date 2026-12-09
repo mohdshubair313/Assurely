@@ -113,12 +113,13 @@ async def _row(db: AsyncSession, digest: str, issuer: str) -> PolicyPublication:
 
 
 async def _latest(db: AsyncSession, digest: str) -> PolicyPublicationEvent | None:
-    return await db.scalar(
+    row: PolicyPublicationEvent | None = await db.scalar(
         select(PolicyPublicationEvent)
         .where(PolicyPublicationEvent.publication_digest == digest)
         .order_by(PolicyPublicationEvent.revision.desc())
         .limit(1)
     )
+    return row
 
 
 async def _validate(

@@ -55,7 +55,7 @@ async def _latest(
     session_id: uuid.UUID,
     owner: uuid.UUID,
 ) -> HumanReviewRequest | None:
-    return await db.scalar(
+    row: HumanReviewRequest | None = await db.scalar(
         select(HumanReviewRequest)
         .where(
             HumanReviewRequest.issuer == issuer,
@@ -65,6 +65,7 @@ async def _latest(
         .order_by(HumanReviewRequest.requested_at.desc(), HumanReviewRequest.id.desc())
         .limit(1)
     )
+    return row
 
 
 async def enforce_fresh_decision(

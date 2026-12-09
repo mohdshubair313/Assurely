@@ -1,10 +1,10 @@
 """Notification transport, replay and independent delivery-hold contracts."""
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -12,7 +12,8 @@ import pytest
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from app.graph.nodes.escalate import _event_id, escalate_node
+from app.graph.nodes.escalate import escalate_node
+from app.graph.nodes.escalate import event_id as _event_id
 from app.graph.state import SessionState, create_initial_state
 
 
@@ -31,29 +32,27 @@ def review_state() -> SessionState:
 
 
 def settings(**overrides: Any) -> Settings:
-    return Settings(
-        _env_file=None,
-        **{
-            "advisor_webhook_url": "https://advisor.example.test/queue",
-            "advisor_webhook_retry_delay_seconds": 0,
-            **overrides,
-        },
-    )
+    values: dict[str, Any] = {
+        "advisor_webhook_url": "https://advisor.example.test/queue",
+        "advisor_webhook_retry_delay_seconds": 0,
+        **overrides,
+    }
+    factory: Any = Settings
+    return cast(Settings, factory(_env_file=None, **values))
 
 
 @contextmanager
 def transport(
     handler: Callable[[httpx.Request], httpx.Response], **overrides: Any
-) -> Iterator[None]:
+) -> Generator[None, None, None]:
     real_client = httpx.AsyncClient
+
+    def make_client(**kwargs: Any) -> httpx.AsyncClient:
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
     with (
         patch("app.graph.nodes.escalate.get_settings", return_value=settings(**overrides)),
-        patch(
-            "app.graph.nodes.escalate.httpx.AsyncClient",
-            side_effect=lambda **kwargs: real_client(
-                transport=httpx.MockTransport(handler), **kwargs
-            ),
-        ),
+        patch("app.graph.nodes.escalate.httpx.AsyncClient", side_effect=make_client),
     ):
         yield
 
@@ -234,7 +233,7 @@ async def test_replay_skips_confirmed_event_but_changed_case_notifies() -> None:
         await apply_escalation(state)
     assert len(requests) == 2
     assert requests[0].headers["Idempotency-Key"] != requests[1].headers["Idempotency-Key"]
-    assert state["delivery_hold"] is True
+    assert state.get("delivery_hold") is True
 
 
 def test_event_identity_ignores_capture_times_but_preserves_verification_dates() -> None:

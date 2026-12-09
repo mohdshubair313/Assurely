@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
@@ -18,7 +18,7 @@ Actor = Annotated[Reviewer, Depends(require_policy_reviewer)]
 
 
 @router.get("")
-async def queue(actor: Actor, db: Database) -> dict:
+async def queue(actor: Actor, db: Database) -> dict[str, Any]:
     rows = await db.scalars(
         select(CustomerPolicyReview)
         .where(
@@ -43,18 +43,20 @@ async def queue(actor: Actor, db: Database) -> dict:
 
 
 @router.post("/{reference}/claim")
-async def claim(reference: uuid.UUID, actor: Actor, db: Database) -> dict:
+async def claim(reference: uuid.UUID, actor: Actor, db: Database) -> dict[str, Any]:
     await reviews.assigned(db, actor, reference, claim=True)
     return await reviews.details(db, actor, reference)
 
 
 @router.get("/{reference}")
-async def detail(reference: uuid.UUID, actor: Actor, db: Database) -> dict:
+async def detail(reference: uuid.UUID, actor: Actor, db: Database) -> dict[str, Any]:
     return await reviews.details(db, actor, reference)
 
 
 @router.post("/{reference}/decision")
-async def decision(reference: uuid.UUID, request: Request, actor: Actor, db: Database) -> dict:
+async def decision(
+    reference: uuid.UUID, request: Request, actor: Actor, db: Database
+) -> dict[str, Any]:
     return await reviews.decide(db, actor, reference, await command(request, ReviewCommand))
 
 

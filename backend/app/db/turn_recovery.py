@@ -1,6 +1,6 @@
 """Cross-worker execution locks and owner-authorized orphan-turn invalidation."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID, uuid4
@@ -23,7 +23,9 @@ class RecoveryCommand(ClosedModel):
 
 
 @asynccontextmanager
-async def execution_guard(issuer: str, session_id: str) -> AsyncIterator[AsyncSession | None]:
+async def execution_guard(
+    issuer: str, session_id: str
+) -> AsyncGenerator[AsyncSession | None, None]:
     if get_settings().environment == "development":
         yield None
         return

@@ -223,7 +223,7 @@ class RateLimiter:
 
     async def _workers_quota(
         self, env: Any, session_id: str, action: str, tokens: int = 0,
-    ) -> dict:
+    ) -> dict[str, Any]:
         from app.core.workers_quota import quota_request
 
         try:

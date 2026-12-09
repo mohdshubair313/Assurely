@@ -80,6 +80,7 @@ async def test_report_generates_and_cites_each_sentence_even_when_escalated(
     assert citation["source"] == "Policy wording, section 4"
     assert citation["last_verified"] == "2026-09-20"
     assert llm.await_count == 1
+    assert llm.await_args is not None
     assert llm.await_args.kwargs["task_type"] == "explanation_report"
     assert "Target language: en" in llm.await_args.kwargs["messages"][0]["content"]
 
@@ -214,6 +215,7 @@ async def test_report_receives_active_question_across_intake_followups(
         )),
     ) as llm:
         await explanation_report_node(state)
+    assert llm.await_args is not None
     prompt = llm.await_args.kwargs["messages"][0]["content"]
     scope = prompt.split("<untrusted_request_scope>\n", 1)[1].split(
         "\n</untrusted_request_scope>", 1
@@ -263,6 +265,7 @@ async def test_report_new_question_supersedes_previous_waiting_period_request() 
         )),
     ) as llm:
         await explanation_report_node(state)
+    assert llm.await_args is not None
     prompt = llm.await_args.kwargs["messages"][0]["content"]
     assert json.dumps({"request": new_question}) in prompt
     assert "Optima Secure's waiting period" not in prompt
@@ -280,6 +283,7 @@ async def test_report_without_conversation_retains_evidence_summary_behavior() -
         "app.graph.nodes.explanation_report.llm_call", new=AsyncMock(return_value=response)
     ) as llm:
         result = await explanation_report_node(state)
+    assert llm.await_args is not None
     assert "<untrusted_request_scope>" not in llm.await_args.kwargs["messages"][0]["content"]
     assert result["output"]["report_status"] == "ready"
     assert result["output"]["evidence_count"] == len(_evidence_catalog(state))
@@ -303,6 +307,7 @@ async def test_report_request_cannot_add_evidence_or_escape_its_scope() -> None:
         "app.graph.nodes.explanation_report.llm_call", new=AsyncMock(return_value=response)
     ) as llm:
         result = await explanation_report_node(state)
+    assert llm.await_args is not None
     prompt = llm.await_args.kwargs["messages"][0]["content"]
     assert prompt.count("</untrusted_request_scope>") == 1
     scope = prompt.split("<untrusted_request_scope>\n", 1)[1].split(

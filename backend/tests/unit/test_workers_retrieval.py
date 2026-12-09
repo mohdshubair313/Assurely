@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+
 from app.rag.workers_retriever import MODEL, retrieve_workers_facts
 
 

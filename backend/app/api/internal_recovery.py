@@ -1,6 +1,7 @@
 """Private operator endpoints; dedicated token required even in development."""
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 
@@ -18,10 +19,10 @@ router = APIRouter(prefix="/internal/voice/recovery", dependencies=[Depends(auth
 
 
 @router.post("/discover")
-async def discovery(after: uuid.UUID | None = None) -> dict:
+async def discovery(after: uuid.UUID | None = None) -> dict[str, Any]:
     return await discover(AsyncSessionLocal, get_settings(), after)
 
 
 @router.post("/{session_id}")
-async def recovery(session_id: uuid.UUID) -> dict:
+async def recovery(session_id: uuid.UUID) -> dict[str, Any]:
     return await recover_session(AsyncSessionLocal, get_settings(), session_id)

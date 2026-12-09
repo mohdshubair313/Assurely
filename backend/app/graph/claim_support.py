@@ -55,7 +55,7 @@ async def check_claim_support(
     audit: dict[str, Any] = {"version": PROMPT_VERSION, "supported": False, "checks": []}
     if len(sentences) > 32:
         return {**audit, "error": "sentence_limit"}
-    pending = []
+    pending: list[dict[str, Any]] = []
     for index, sentence in enumerate(sentences):
         text = sentence["text"]
         citations = sentence["citations"]
@@ -107,7 +107,7 @@ async def check_claim_support(
             audit.update(provider=response.provider, model=response.model)
             if response.finish_reason != "stop":
                 return {**audit, "error": "incomplete_verdict"}
-            expected = {item["sentence_id"] for item in pending}
+            expected: set[int] = {int(item["sentence_id"]) for item in pending}
             try:
                 verdicts = parse_verdict(
                     response.content, response.finish_reason, expected)["verdicts"]
@@ -117,7 +117,11 @@ async def check_claim_support(
         except Exception:
             # Never persist provider exception text or untrusted verdict prose.
             return {**audit, "error": "verifier_unavailable"}
-    audit["checks"].sort(key=lambda item: item["sentence_id"])
+    def _sentence_order(item: dict[str, Any]) -> int:
+        return int(item["sentence_id"])
+
+    checks: list[dict[str, Any]] = audit["checks"]
+    checks.sort(key=_sentence_order)
     audit["supported"] = bool(sentences) and all(
         item["verdict"] == "supported" for item in audit["checks"])
     return audit

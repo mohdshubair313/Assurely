@@ -16,12 +16,12 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.v1.router import api_v1_router
@@ -107,7 +107,7 @@ class GatewayBoundary:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application startup and shutdown lifecycle hooks."""
     settings = get_settings()
     boundary = LoggingBoundary(settings)
@@ -145,8 +145,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 from app.api.v1 import message
                 from app.graph.runtime import durable_graph
 
-                message._production_graph = await stack.enter_async_context(durable_graph())
-                stack.callback(setattr, message, "_production_graph", None)
+                message.set_production_graph(await stack.enter_async_context(durable_graph()))
+                stack.callback(message.set_production_graph, None)
             logger.info("Application started")
             yield
     finally:
@@ -199,7 +199,9 @@ def create_app() -> FastAPI:
     app.include_router(recovery_router)
 
     @app.middleware("http")
-    async def notify_recovery(request, call_next):
+    async def notify_recovery(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
         response = await call_next(request)
         if (getattr(settings, "voice_recovery_mode", "daemon") == "scheduled"
                 and request.method != "GET"
@@ -234,7 +236,7 @@ def create_app() -> FastAPI:
 
         sink = getattr(app.state, "exception_sink", None)
         runtime_ready = (settings.environment == "development"
-                         or message._production_graph is not None)
+                         or message.has_production_graph())
         voice_task = getattr(app.state, "voice_recovery_task", None)
         voice_ready = bool(getattr(app.state, "voice_recovery_ready", False)
                            and voice_task is not None and not voice_task.done())

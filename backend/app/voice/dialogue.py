@@ -91,3 +91,7 @@ def operational_response(turn: ByolTurn) -> str | None:
         if value in phrases:
             return _RESPONSES[intent]
     return None
+
+
+DIALOGUE_PHRASES = _PHRASES
+DIALOGUE_RESPONSES = _RESPONSES

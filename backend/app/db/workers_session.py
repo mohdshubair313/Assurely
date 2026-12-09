@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import ssl
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -75,7 +75,7 @@ class WorkersSession:
         return self._session
 
     @asynccontextmanager
-    async def begin(self) -> AsyncIterator[None]:
+    async def begin(self) -> AsyncGenerator[None, None]:
         with self.session.begin():
             yield
 

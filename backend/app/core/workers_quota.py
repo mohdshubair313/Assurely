@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from typing import Any
+from typing import Any, cast
 
 from app.core.config import get_settings
 
 
-async def quota_request(env: Any, session_id: str, action: str, tokens: int = 0) -> dict:
+async def quota_request(
+    env: Any, session_id: str, action: str, tokens: int = 0
+) -> dict[str, Any]:
     settings = get_settings()
     key = hashlib.sha256(f"{settings.auth_issuer}\0{session_id}".encode()).hexdigest()
     stub = env.QUOTAS.get(env.QUOTAS.idFromName(key))
@@ -23,14 +25,22 @@ async def quota_request(env: Any, session_id: str, action: str, tokens: int = 0)
                                     headers={"Content-Type": "application/json"})
         if not response.ok:
             raise RuntimeError("Shared usage storage is unavailable.")
-        result = await response.json()
+        raw_result: Any = await response.json()
+    if not isinstance(raw_result, dict):
+        message = (
+            "Shared usage storage is unavailable."
+            if action == "health"
+            else "Shared usage receipt is invalid."
+        )
+        raise RuntimeError(message)
+    result = cast(dict[str, Any], raw_result)
     if action == "health":
-        if not isinstance(result, dict) or result.get("ready") is not True:
+        if result.get("ready") is not True:
             raise RuntimeError("Shared usage storage is unavailable.")
         return result
     fields = {"calls_used_minute", "calls_remaining_minute", "tokens_used_session",
               "tokens_remaining_session", "retry_after_seconds"}
-    if (not isinstance(result, dict) or type(result.get("allowed")) is not bool
+    if (type(result.get("allowed")) is not bool
             or not all(type(result.get(key)) is int and result[key] >= 0 for key in fields)):
         raise RuntimeError("Shared usage receipt is invalid.")
     return result

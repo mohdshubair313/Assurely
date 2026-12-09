@@ -160,7 +160,7 @@ def build_policy_status_facts(
             **common, "status": status, "ambiguous": ambiguous,
             "insurer": doc.insurer, "product_name": doc.product_name,
             "policy_document_id": str(doc.id), "policy_terms_id": str(terms.id),
-            "version_hash": str(terms.version_hash), "document_version_hash": str(doc.version_hash),
+            "version_hash": terms.version_hash, "document_version_hash": doc.version_hash,
             "effective_date": effective, "expiry_date": expiry,
             "source": source, "url": doc.doc_url if isinstance(doc.doc_url, str) else "",
             "claim": (

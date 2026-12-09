@@ -6,7 +6,7 @@ import asyncio
 import json
 import uuid
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from app.graph.build_graph import build_graph
 from app.graph.nodes.input_validate import input_validate_node
 from app.graph.nodes.persist_memory import persist_memory_node
-from app.graph.state import create_initial_state
+from app.graph.state import SessionState, create_initial_state
 from app.guardrails.pii_scrub import scrub_pii
 from app.main import app
 
@@ -42,6 +42,7 @@ async def test_rejected_history_cannot_reach_next_turn_intake() -> None:
             {"role": "user", "content": "Explain health cover"}
         ]}, config), 5)
         assert intake.await_count == 1
+        assert intake.await_args is not None
         assert ATTACK not in json.dumps(intake.await_args.args[0]["messages"])
 
 
@@ -62,7 +63,7 @@ async def test_direct_graph_rejection_revokes_stale_delivery_authority() -> None
 @pytest.mark.parametrize("messages", [None, "not a list", [None], [{"role": "user",
                          "content": {"secret": "nested payload"}}]])
 async def test_malformed_graph_input_rejects_without_exception(messages: Any) -> None:
-    result = await input_validate_node({"messages": messages})
+    result = await input_validate_node(cast(SessionState, {"messages": messages}))
     assert result["input_status"] == "rejected"
     assert "nested payload" not in json.dumps(result.get("messages", []))
 
@@ -75,6 +76,7 @@ def test_rejected_text_is_absent_from_initial_api_checkpoint_input() -> None:
     with patch("app.api.v1.message._app_graph", graph):
         response = TestClient(app).post("/v1/message", json={"user_message": ATTACK})
     assert response.status_code == 200
+    assert graph.ainvoke.await_args is not None
     assert ATTACK not in json.dumps(graph.ainvoke.await_args.args[0])
 
 
@@ -100,7 +102,9 @@ async def test_rejected_trace_does_not_reuse_previous_evidence_or_save_profile()
     db.__aenter__.return_value = db
     db.add = MagicMock()
     db.execute.return_value = MagicMock()
-    db.execute.return_value.scalar_one.return_value = uuid.UUID(state["user_id"])
+    user_id = state.get("user_id")
+    assert isinstance(user_id, str)
+    db.execute.return_value.scalar_one.return_value = uuid.UUID(user_id)
     with patch("app.graph.nodes.persist_memory.AsyncSessionLocal", return_value=db):
         result = await persist_memory_node(state)
     trace = db.add.call_args.args[0]
@@ -156,6 +160,7 @@ def test_real_api_graph_rejects_then_recovers_without_replaying_payload() -> Non
             assert rejected.json()["delivery_hold"] is True
             assert rejected.json()["output"] == {}
             intake.assert_not_awaited()
+            assert persist.await_args is not None
             assert persist.await_args.args[0]["input_status"] == "rejected"
             recovered = client.post("/v1/message", json={
                 "session_id": "api-isolation", "user_message": "Explain health cover",
@@ -164,4 +169,5 @@ def test_real_api_graph_rejects_then_recovers_without_replaying_payload() -> Non
             assert recovered.json()["reply"] == "Could you please share your age?"
     assert intake.await_count == 1
     assert persist.await_count == 2
+    assert intake.await_args is not None
     assert ATTACK not in json.dumps(intake.await_args.args[0]["messages"])
