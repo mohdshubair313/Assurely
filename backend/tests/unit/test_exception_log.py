@@ -78,6 +78,9 @@ def test_private_record_and_general_reference_never_include_content(logs) -> Non
 
 def test_admin_reader_rejects_non_admin_and_path_traversal(logs, monkeypatch) -> None:
     boundary, _ = logs
+    # Traversal validation runs after the admin check, so exercise it as an
+    # administrator explicitly instead of assuming the test runner is root.
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
     with pytest.raises(ValueError):
         admin_read(str(boundary.sink.directory), "../../etc/passwd")
     monkeypatch.setattr(os, "geteuid", lambda: 65534)

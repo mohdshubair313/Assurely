@@ -20,6 +20,7 @@ Tests:
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from types import SimpleNamespace
 from typing import Any, cast
@@ -423,6 +424,8 @@ class TestGuardrailNode:
 def _make_terms_db_session() -> MagicMock:
     """Mock DB session returning an active policy terms and doc row."""
     terms = MagicMock()
+    terms.id = uuid.uuid4()
+    terms.version_hash = "v1"
     terms.entry_age_min = 18
     terms.entry_age_max = 65
     terms.waiting_period_days_preexisting = 1095
@@ -434,6 +437,8 @@ def _make_terms_db_session() -> MagicMock:
     terms.expiry_date = None
 
     doc = MagicMock()
+    doc.id = uuid.uuid4()
+    doc.version_hash = "v1"
     doc.insurer = "HDFC ERGO"
     doc.product_name = "Optima Secure"
 
