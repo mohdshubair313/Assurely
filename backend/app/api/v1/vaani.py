@@ -18,7 +18,7 @@ from app.voice.byol import (
     authorize_connection,
     release_connection,
 )
-from app.voice.byol_runtime import _is_ping_pong, parse_frame
+from app.voice.byol_runtime import _is_ping_pong, parse_frame, validate_update_only
 from app.voice.dialogue import TEST_GREETING, operational_response
 from app.voice.events import MAX_BODY, receive_event
 from app.voice.vaani import valid_room
@@ -194,7 +194,7 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                 await websocket.close(code=1009)
                 return
             body = parse_frame(message)
-            if _is_ping_pong(body):
+            if _is_ping_pong(body) or validate_update_only(body, provider_call_id):
                 await check_connection()
                 continue
             turn = ByolTurn.model_validate(body)

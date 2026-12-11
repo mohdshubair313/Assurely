@@ -59,6 +59,15 @@ def _is_ping_pong(body: Any) -> bool:
     )
 
 
+def validate_update_only(body: Any, room: str) -> bool:
+    """Return True for a valid update_only frame, raising BindingDeniedError on mismatch."""
+    if not (isinstance(body, dict) and body.get("interaction_type") == "update_only"):
+        return False
+    if body.get("call_id") != room or not isinstance(body.get("transcript"), list):
+        raise BindingDeniedError()
+    return True
+
+
 async def _cancel(task: asyncio.Task[None] | None) -> None:
     if task is None:
         return
@@ -145,9 +154,7 @@ async def run_evidence_dialogue(
                 if _is_ping_pong(body):
                     await asyncio.wait_for(heartbeat(), timeout=DB_TIMEOUT)
                     continue
-                if isinstance(body, dict) and body.get("interaction_type") == "update_only":
-                    if body.get("call_id") != room or not isinstance(body.get("transcript"), list):
-                        raise BindingDeniedError()
+                if validate_update_only(body, room):
                     generation += 1
                     await _cancel(active)
                     active = None

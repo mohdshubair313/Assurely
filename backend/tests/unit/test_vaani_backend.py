@@ -4,7 +4,9 @@ import hashlib
 import hmac
 import json
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Protocol
 
 import httpx
 import pytest
@@ -24,8 +26,21 @@ ROOM = "room_synthetic_123"
 SECRET = "synthetic-webhook-" + "s" * 40
 
 
+class _VoiceSession(Protocol):
+    """The provider session fields used by these tests."""
+
+    @property
+    def provider(self) -> str: ...
+
+    @property
+    def audio_connected(self) -> bool: ...
+
+    @property
+    def access_token(self) -> SecretStr | None: ...
+
+
 @pytest.fixture
-def config():
+def config() -> Settings:
     return Settings(
         _env_file=None,
         environment="development",
@@ -41,7 +56,7 @@ def config():
     )
 
 
-def response():
+def response() -> dict[str, str]:
     return {
         "token": "synthetic-token-" + "x" * 40,
         "room_name": ROOM,
@@ -50,7 +65,10 @@ def response():
     }
 
 
-async def invoke(config, handler):
+async def invoke(
+    config: Settings,
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> _VoiceSession:
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         return await VaaniVoiceProvider(config, client).create_session(
             session_id=str(uuid.uuid4()), language="en"
@@ -58,10 +76,12 @@ async def invoke(config, handler):
 
 
 @pytest.mark.asyncio
-async def test_adapter_uses_server_agent_fixed_url_headers_and_safe_material(config):
-    calls = []
+async def test_adapter_uses_server_agent_fixed_url_headers_and_safe_material(
+    config: Settings,
+) -> None:
+    calls: list[httpx.Request] = []
 
-    def handler(request):
+    def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         assert request.url.host == "api.vaanivoice.ai"
         assert request.headers["x-api-key"] == "private-test-key"
@@ -79,14 +99,19 @@ async def test_adapter_uses_server_agent_fixed_url_headers_and_safe_material(con
 
     session = await invoke(config, handler)
     assert len(calls) == 2 and session.provider == "vaani" and not session.audio_connected
-    assert session.access_token.get_secret_value() not in repr(session)
+    access_token = session.access_token
+    assert access_token is not None
+    assert access_token.get_secret_value() not in repr(session)
     assert "private-test-key" not in repr(session)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [401, 403, 404, 429, 500, 302])
-async def test_safe_errors_never_reflect_upstream_secret_or_follow_redirect(config, status):
-    def handler(request):
+async def test_safe_errors_never_reflect_upstream_secret_or_follow_redirect(
+    config: Settings,
+    status: int,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             status, text="private-test-key", headers={"Location": "https://evil.example"}
         )
@@ -97,10 +122,10 @@ async def test_safe_errors_never_reflect_upstream_secret_or_follow_redirect(conf
 
 
 @pytest.mark.asyncio
-async def test_timeout_is_uncertain_and_is_not_retried(config):
+async def test_timeout_is_uncertain_and_is_not_retried(config: Settings) -> None:
     count = 0
 
-    def handler(request):
+    def handler(request: httpx.Request) -> httpx.Response:
         nonlocal count
         if request.method == "GET":
             return httpx.Response(200, json={"id": AGENT})
@@ -126,8 +151,11 @@ async def test_timeout_is_uncertain_and_is_not_retried(config):
         {"live_captions_url": "wss://api.vaanivoice.ai/api/live-transcripts/ws/other?token=bad"},
     ],
 )
-async def test_adapter_rejects_invalid_connection_material(config, override):
-    def handler(request):
+async def test_adapter_rejects_invalid_connection_material(
+    config: Settings,
+    override: dict[str, str],
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200, json={"id": AGENT} if request.method == "GET" else {**response(), **override}
         )
@@ -146,10 +174,13 @@ async def test_adapter_rejects_invalid_connection_material(config, override):
         "vaani_dev_agent_reviewed",
     ],
 )
-async def test_development_capability_flags_fail_before_network(config, field):
+async def test_development_capability_flags_fail_before_network(
+    config: Settings,
+    field: str,
+) -> None:
     setattr(config, field, False)
 
-    def handler(request):
+    def handler(request: httpx.Request) -> httpx.Response:
         raise AssertionError("Disabled provider reached network")
 
     with pytest.raises(VaaniError, match="development_gate"):
@@ -157,20 +188,20 @@ async def test_development_capability_flags_fail_before_network(config, field):
 
 
 @pytest.mark.asyncio
-async def test_invalid_agent_and_unowned_agent_are_rejected(config):
+async def test_invalid_agent_and_unowned_agent_are_rejected(config: Settings) -> None:
     config.vaani_agent_id = "not-a-uuid"
     with pytest.raises(VaaniError, match="missing_agent"):
         await VaaniVoiceProvider(config).validate_agent()
     config.vaani_agent_id = AGENT
 
-    def handler(request):
+    def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"id": str(uuid.uuid4())})
 
     with pytest.raises(VaaniError, match="agent_mismatch"):
         await invoke(config, handler)
 
 
-def event_bytes(event="call_ended", **data):
+def event_bytes(event: str = "call_ended", **data: object) -> bytes:
     return json.dumps(
         {
             "event": event,
@@ -180,12 +211,12 @@ def event_bytes(event="call_ended", **data):
     ).encode()
 
 
-def sign(raw, prefix=""):
+def sign(raw: bytes, prefix: str = "") -> str:
     return prefix + hmac.new(SECRET.encode(), raw, hashlib.sha256).hexdigest()
 
 
 @pytest.mark.parametrize("event,prefix", [("call_ended", ""), ("call_postprocessing", "sha256=")])
-def test_event_signature_families_and_seconds(event, prefix):
+def test_event_signature_families_and_seconds(event: str, prefix: str) -> None:
     raw = event_bytes(event)
     normalized = normalize(raw, sign(raw, prefix), SECRET)
     assert normalized.duration == 12.25 and normalized.room == ROOM
@@ -193,21 +224,21 @@ def test_event_signature_families_and_seconds(event, prefix):
 
 
 @pytest.mark.parametrize("signature", ["", "invalid", "0" * 64, "sha256=" + "0" * 64])
-def test_missing_invalid_signature_rejected(signature):
+def test_missing_invalid_signature_rejected(signature: str) -> None:
     with pytest.raises(HTTPException) as exc:
         normalize(event_bytes(), signature, SECRET)
     assert exc.value.status_code == 401
 
 
 @pytest.mark.parametrize("duration", [-1, True, "NaN", "Infinity", 100000000])
-def test_invalid_duration_never_reaches_accounting(duration):
+def test_invalid_duration_never_reaches_accounting(duration: int | str) -> None:
     raw = event_bytes(call_duration=duration)
     with pytest.raises(HTTPException) as exc:
         normalize(raw, sign(raw), SECRET)
     assert exc.value.status_code == 422
 
 
-def test_malformed_duplicates_wrong_family_and_size():
+def test_malformed_duplicates_wrong_family_and_size() -> None:
     for raw, prefix in [
         (b'{"event":"call_ended","event":"call_started"}', ""),
         (event_bytes(), "sha256="),
@@ -223,7 +254,7 @@ def test_malformed_duplicates_wrong_family_and_size():
 
 
 @pytest.fixture
-def client(config, monkeypatch):
+def client(config: Settings, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(api, "get_settings", lambda: config)
     app = FastAPI()
     app.include_router(api.router, prefix="/v1")
@@ -231,8 +262,12 @@ def client(config, monkeypatch):
 
 
 @pytest.mark.parametrize("header", [None, "Bearer wrong", "Basic " + "b" * 48])
-def test_byol_bad_credential_does_not_query_session(client, monkeypatch, header):
-    async def forbidden(*args, **kwargs):
+def test_byol_bad_credential_does_not_query_session(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    header: str | None,
+) -> None:
+    async def forbidden(*args: object, **kwargs: object) -> None:
         raise AssertionError("Unauthorized session lookup")
 
     monkeypatch.setattr(api, "authorize_connection", forbidden)
@@ -247,12 +282,15 @@ def test_byol_bad_credential_does_not_query_session(client, monkeypatch, header)
     assert exc.value.code == 1008
 
 
-def test_byol_documented_handshake_safe_response_and_invalid_call(client, monkeypatch):
-    async def auth(factory, settings, room, *args):
+def test_byol_documented_handshake_safe_response_and_invalid_call(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def auth(factory: object, settings: Settings, room: str, *args: object) -> None:
         if room != ROOM:
             raise BindingDeniedError()
 
-    async def release(*args):
+    async def release(*args: object) -> None:
         pass
 
     monkeypatch.setattr(api, "authorize_connection", auth)
@@ -283,7 +321,10 @@ def test_byol_documented_handshake_safe_response_and_invalid_call(client, monkey
         pass
 
 
-def test_byol_operational_help_and_duplicate_json_fail_closed(client, monkeypatch):
+def test_byol_operational_help_and_duplicate_json_fail_closed(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from unittest.mock import AsyncMock
 
     from app.voice.dialogue import TEST_GREETING
@@ -304,6 +345,7 @@ def test_byol_operational_help_and_duplicate_json_fail_closed(client, monkeypatc
             }
         )
         assert "Sanjay" in ws.receive_json()["content"]
+        assert auth.call_args is not None
         assert auth.call_args.args[-1] == 1
         ws.send_text(
             '{"interaction_type":"response_required","response_id":2,'
@@ -316,7 +358,58 @@ def test_byol_operational_help_and_duplicate_json_fail_closed(client, monkeypatc
         assert auth.call_count == 2
 
 
-def test_byol_authorization_outage_never_sends_a_reply(client, monkeypatch):
+def test_byol_non_evidence_handles_update_only_and_rejects_mismatched_call(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    auth = AsyncMock()
+    release = AsyncMock()
+    monkeypatch.setattr(api, "authorize_connection", auth)
+    monkeypatch.setattr(api, "release_connection", release)
+    headers = {"Authorization": "Bearer " + "b" * 48}
+
+    with client.websocket_connect("/v1/voice/provider/byol/" + ROOM, headers=headers) as ws:
+        assert ws.receive_json()["interaction_type"] == "config"
+        assert ws.receive_json()["interaction_type"] == "greeting"
+        ws.send_json(
+            {
+                "interaction_type": "update_only",
+                "call_id": ROOM,
+                "transcript": [{"role": "user", "content": "Hello"}],
+            }
+        )
+        ws.send_json(
+            {
+                "interaction_type": "response_required",
+                "response_id": 1,
+                "call_id": ROOM,
+                "transcript": [{"role": "user", "content": "hello"}],
+            }
+        )
+        answer = ws.receive_json()
+        assert answer["response_type"] == "response"
+        assert answer["response_id"] == 1
+        assert "Sanjay" in answer["content"]
+        # Mismatched call_id on update_only must still close with 1008.
+        ws.send_json(
+            {
+                "interaction_type": "update_only",
+                "call_id": "other_room",
+                "transcript": [{"role": "user", "content": "Hello"}],
+            }
+        )
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 1008
+    release.assert_awaited_once()
+
+
+def test_byol_authorization_outage_never_sends_a_reply(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from unittest.mock import AsyncMock
 
     monkeypatch.setattr(api, "authorize_connection", AsyncMock(side_effect=[None, TimeoutError()]))
@@ -340,7 +433,10 @@ def test_byol_authorization_outage_never_sends_a_reply(client, monkeypatch):
     release.assert_awaited_once()
 
 
-def test_production_gateway_exempts_only_signed_provider_path(config, monkeypatch):
+def test_production_gateway_exempts_only_signed_provider_path(
+    config: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app import main
     from app.main import create_app
 
@@ -355,11 +451,14 @@ def test_production_gateway_exempts_only_signed_provider_path(config, monkeypatc
     assert c.post("/v1/webhooks/vaani/anything", json={}).status_code == 403
 
 
-def test_byol_x_agent_id_header_validation_and_sanjay_greeting(client, monkeypatch):
-    async def auth(*_args):
+def test_byol_x_agent_id_header_validation_and_sanjay_greeting(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def auth(*_args: object) -> None:
         pass
 
-    async def release(*_args):
+    async def release(*_args: object) -> None:
         pass
 
     monkeypatch.setattr(api, "authorize_connection", auth)
@@ -387,7 +486,7 @@ def test_byol_x_agent_id_header_validation_and_sanjay_greeting(client, monkeypat
         assert exc.value.code == 1008
 
 
-def test_webhook_naive_iso_timestamp_normalizes_to_utc():
+def test_webhook_naive_iso_timestamp_normalizes_to_utc() -> None:
     raw = json.dumps(
         {
             "event": "call_ended",
@@ -400,7 +499,7 @@ def test_webhook_naive_iso_timestamp_normalizes_to_utc():
 
 
 @pytest.mark.asyncio
-async def test_vaani_402_410_422_categories_and_call_history_lookup(config):
+async def test_vaani_402_410_422_categories_and_call_history_lookup(config: Settings) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == f"/api/agents/{AGENT}":
             return httpx.Response(200, json={"id": AGENT})
