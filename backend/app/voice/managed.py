@@ -2,6 +2,10 @@
 
 Locks: entitlement -> session -> provider binding -> managed operation. Network I/O
 always happens after committing the operation intent and releasing these locks.
+A reservation for an uncertain effect is settled only at provider expiry
+(see ``settle_expired``): before that the signed ``call_ended`` receipt may
+still arrive with the exact duration, and after it the provider token is
+dead so no media can still be running.
 """
 
 from __future__ import annotations
@@ -33,6 +37,11 @@ from app.voice.vaani import VaaniError
 
 logger = logging.getLogger(__name__)
 
+# Phases whose provider effect is finished or unknowable; once the session
+# expiry has passed, the provider token is dead and settlement cannot
+# fabricate provider usage beyond the recorded reservation bounds.
+EXPIRY_SETTLE_PHASES = ("awaiting_usage", "start_unknown", "termination_unknown")
+
 
 def _error_category(exc: Exception) -> str:
     if isinstance(exc, VaaniError):
@@ -58,13 +67,16 @@ def _confirmed_non_creation(exc: Exception) -> bool:
     )
 
 
+def _as_utc(value: datetime) -> datetime:
+    """Normalize naive UTC test values to aware UTC for comparisons."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 def same_lease(current: datetime | None, claimed: datetime | None) -> bool:
     """Compare the committed attempt, including SQLite's naive UTC test values."""
     if current is None or claimed is None:
         return False
-    current = current.replace(tzinfo=UTC) if current.tzinfo is None else current.astimezone(UTC)
-    claimed = claimed.replace(tzinfo=UTC) if claimed.tzinfo is None else claimed.astimezone(UTC)
-    return current == claimed
+    return _as_utc(current) == _as_utc(claimed)
 
 
 class ManagedVoiceService(VoiceSessionService):
@@ -139,6 +151,9 @@ class ManagedVoiceService(VoiceSessionService):
 
     async def reserve(self, owner: uuid.UUID, key: uuid.UUID) -> tuple[VoiceSession, bool]:
         self.gate(owner)
+        # An expired uncertain session must not block the single concurrency
+        # slot forever when its signed usage receipt never arrives.
+        await self._settle_expired_for_owner(owner)
         digest = request_digest({"language": "en", "mode": "managed-synthetic"})
         async with self.factory() as db:
             await self._ensure(db, owner, await self.now(db))
@@ -508,6 +523,92 @@ class ManagedVoiceService(VoiceSessionService):
                         op.updated_at = now
                     await db.commit()
 
+    async def settle_expired(self, owner: uuid.UUID, session_id: uuid.UUID) -> bool:
+        """Settle an expired uncertain session whose provider token is dead.
+
+        Only phases in ``EXPIRY_SETTLE_PHASES`` are eligible, rechecked under
+        entitlement -> session -> binding -> operation locks. ``awaiting_usage``
+        means the provider already confirmed termination, so consumed seconds
+        are bounded by the elapsed time to that confirmation — never zero and
+        never above the reservation. Uncertain create/terminate outcomes
+        charge the full reservation. A signed ``call_ended`` arriving later
+        cannot double-settle: the session is no longer open.
+        """
+        async with self.factory() as db:
+            ent, session, call, op = await self.locked(db, owner, session_id)
+            now = await self.now(db)
+            expires = _as_utc(session.expires_at)
+            if (
+                session.state not in OPEN_STATES
+                or op.phase not in EXPIRY_SETTLE_PHASES
+                or expires > now
+            ):
+                return False
+            if op.phase == "awaiting_usage":
+                bound = min(
+                    _as_utc(op.updated_at) if op.updated_at is not None else expires, expires
+                )
+                used = min(
+                    session.reserved_seconds,
+                    max(0, int((bound - _as_utc(session.created_at)).total_seconds())),
+                )
+            else:
+                used = session.reserved_seconds
+            ent.reserved_seconds -= session.reserved_seconds
+            ent.consumed_seconds += used
+            ent.updated_at = now
+            session.state = "ended"
+            session.consumed_seconds = used
+            session.error_category = "provider_expiry_settlement"
+            session.ended_at = session.expires_at
+            if call is not None:
+                call.phase = "ended"
+                call.measured_seconds = Decimal(used)
+                call.last_event_at = (
+                    max(_as_utc(call.last_event_at), now) if call.last_event_at else now
+                )
+                call.byol_connection_id = None
+                call.byol_lease_until = None
+            op.phase = "ended"
+            op.end_requested = True
+            op.encrypted_token = None
+            op.encrypted_connection = None
+            op.lease_until = None
+            op.error_category = "provider_expiry_settlement"
+            op.updated_at = now
+            self._entry(db, ent, session, "settlement", used)
+            self._entry(db, ent, session, "release", session.reserved_seconds - used)
+            await self.check_balance(db, ent)
+            await db.commit()
+            return True
+
+    async def _settle_expired_for_owner(self, owner: uuid.UUID) -> None:
+        """Hint expired-settleable sessions for this owner, then settle each under lock."""
+        async with self.factory() as db:
+            now = await self.now(db)
+            ids = (
+                await db.scalars(
+                    select(VoiceSession.id)
+                    .join(
+                        VoiceManagedOperation,
+                        VoiceManagedOperation.session_id == VoiceSession.id,
+                    )
+                    .where(
+                        VoiceSession.user_id == owner,
+                        VoiceSession.state.in_(OPEN_STATES),
+                        VoiceManagedOperation.phase.in_(EXPIRY_SETTLE_PHASES),
+                        VoiceSession.expires_at <= now,
+                    )
+                    .order_by(VoiceSession.id)
+                )
+            ).all()
+        for session_id in ids:
+            try:
+                await self.settle_expired(owner, session_id)
+            except HTTPException as exc:
+                if exc.status_code != 404:
+                    raise
+
     async def operator_reconcile(
         self,
         owner: uuid.UUID,
@@ -565,6 +666,7 @@ async def recover_managed(
         # Compatibility with the still-running 013 application during an additive rollout.
         if not await db.scalar(text("SELECT to_regclass('voice_managed_operations')")):
             return 0
+        now = await service.now(db)
         where_clauses = [VoiceManagedOperation.phase != "ended"]
         if target is not None:
             where_clauses.append(VoiceSession.id == target)
@@ -577,6 +679,10 @@ async def recover_managed(
                         VoiceManagedOperation.phase == "start_unknown",
                         VoiceManagedOperation.end_requested.is_(True),
                         VoiceManagedOperation.encrypted_token.is_not(None),
+                    ),
+                    and_(
+                        VoiceManagedOperation.phase.in_(EXPIRY_SETTLE_PHASES),
+                        VoiceSession.expires_at <= now,
                     ),
                 )
             )
@@ -592,6 +698,13 @@ async def recover_managed(
     for session_id, owner in hints:
         try:
             await service.advance(owner, session_id)
+        except HTTPException as exc:
+            if exc.status_code not in (404, 409):
+                raise
+        # advance() never settles uncertain usage; expiry settlement is the
+        # separate, lock-rechecked step that frees the concurrency slot.
+        try:
+            await service.settle_expired(owner, session_id)
         except HTTPException as exc:
             if exc.status_code not in (404, 409):
                 raise

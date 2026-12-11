@@ -297,6 +297,93 @@ async def test_operator_reconcile_settles_stuck_awaiting_usage_cleanly():
     assert already.value.status_code == 409
 
 
+_PT_NOW = datetime(2026, 12, 8, 12, 0, 0, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_expired_awaiting_usage_settles_bounded_by_termination_confirmation():
+    owner = uuid.uuid4()
+    settings = _settings(owner)
+    svc, state = _fake_db_service(settings, owner, provider=object())
+    state.session.created_at = _PT_NOW - timedelta(seconds=300)
+    state.session.expires_at = _PT_NOW - timedelta(seconds=10)
+    state.op.phase = "awaiting_usage"
+    state.op.end_requested = True
+    state.op.encrypted_token = "encrypted"
+    state.op.updated_at = _PT_NOW - timedelta(seconds=120)
+    state.call = VoiceProviderCall(
+        session_id=state.session.id,
+        room="synthetic_room",
+        agent_id=AGENT,
+        synthetic=True,
+        phase="termination_required",
+    )
+
+    assert await svc.settle_expired(owner, state.session.id) is True
+    assert state.session.state == "ended"
+    assert state.session.consumed_seconds == 180
+    assert state.session.error_category == "provider_expiry_settlement"
+    assert state.ent.reserved_seconds == 0
+    assert state.ent.consumed_seconds == 180
+    assert [(e.entry_type, e.seconds) for e in state.ledger] == [
+        ("settlement", 180),
+        ("release", 120),
+    ]
+    assert state.call.phase == "ended"
+    assert state.call.measured_seconds == Decimal(180)
+    assert state.op.phase == "ended"
+    assert state.op.encrypted_token is None
+    assert state.op.encrypted_connection is None
+
+
+@pytest.mark.asyncio
+async def test_unexpired_awaiting_usage_is_not_settled_before_signed_receipt_window():
+    owner = uuid.uuid4()
+    settings = _settings(owner)
+    svc, state = _fake_db_service(settings, owner, provider=object())
+    state.op.phase = "awaiting_usage"
+    state.op.end_requested = True
+    state.op.encrypted_token = "encrypted"
+
+    assert await svc.settle_expired(owner, state.session.id) is False
+    assert state.session.state == "reserved"
+    assert state.ent.reserved_seconds == 300
+    assert state.ledger == []
+
+
+@pytest.mark.asyncio
+async def test_expired_start_unknown_settles_full_reservation():
+    owner = uuid.uuid4()
+    settings = _settings(owner)
+    svc, state = _fake_db_service(settings, owner, provider=object())
+    state.session.expires_at = _PT_NOW - timedelta(seconds=1)
+    state.op.phase = "start_unknown"
+
+    assert await svc.settle_expired(owner, state.session.id) is True
+    assert state.session.state == "ended"
+    assert state.session.consumed_seconds == 300
+    assert state.ent.reserved_seconds == 0
+    assert state.ent.consumed_seconds == 300
+    assert [(e.entry_type, e.seconds) for e in state.ledger] == [
+        ("settlement", 300),
+        ("release", 0),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_expired_connected_session_is_left_for_advance():
+    owner = uuid.uuid4()
+    settings = _settings(owner)
+    svc, state = _fake_db_service(settings, owner, provider=object())
+    state.session.expires_at = _PT_NOW - timedelta(seconds=1)
+    state.op.phase = "connected"
+
+    assert await svc.settle_expired(owner, state.session.id) is False
+    assert state.session.state == "reserved"
+    assert state.ent.reserved_seconds == 300
+    assert state.ledger == []
+
+
 def test_voice_development_connect_advances_created_phase_before_connect(monkeypatch):
     owner = uuid.uuid4()
     session_id = uuid.uuid4()
