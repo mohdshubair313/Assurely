@@ -82,6 +82,11 @@ export function VoiceAudioControls({
           >
             {state.microphone ? "Mic live" : "Mic muted"}
           </Badge>
+          {state.microphone && (
+            <Badge variant={state.microphoneActivity ? "success" : "neutral"} appearance="outline" size="sm" shape="pill" role="status">
+              {state.microphoneActivity ? "Mic input detected" : "Waiting for mic input"}
+            </Badge>
+          )}
         </div>
       </div>
 

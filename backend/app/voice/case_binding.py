@@ -182,7 +182,12 @@ class VoiceCaseBindingService(ManagedVoiceService):
             raise HTTPException(503, "Advisor authorization is not configured.") from None
 
     async def _release(
-        self, db: AsyncSession, owner: uuid.UUID, row: VoiceCaseBinding
+        self,
+        db: AsyncSession,
+        owner: uuid.UUID,
+        row: VoiceCaseBinding,
+        *,
+        new_binding: bool = False,
     ) -> dict[str, Any]:
         try:
             result = await report_release.release(
@@ -200,7 +205,7 @@ class VoiceCaseBindingService(ManagedVoiceService):
         except WorkflowError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
         receipt = result["release_receipt"]
-        if (
+        if not new_binding and (
             str(row.release_receipt_id) != receipt["id"]
             or str(row.advisor_event_id) != receipt["advisor_event_id"]
         ):
@@ -291,7 +296,8 @@ class VoiceCaseBindingService(ManagedVoiceService):
                 request_digest=digest,
                 release_request_key=release_key,
             )
-            released = await self._release(db, owner, row)
+            # The first authorized release supplies the IDs stored on the new binding.
+            released = await self._release(db, owner, row, new_binding=True)
             # Validate source projection before committing either receipt or binding.
             reviewed_caption_packet(released["output"])
             row.release_receipt_id = uuid.UUID(released["release_receipt"]["id"])
@@ -335,9 +341,12 @@ class VoiceCaseBindingService(ManagedVoiceService):
                 session = await db.get(VoiceSession, voice_session_id)
                 assert session is not None
                 # Browser displays expire promptly even when a request/hold changes later.
-                # This is a short presentation lease, not future release authority.
-                expiry = min(expiry, session.expires_at, await self.now(db) + timedelta(seconds=10))
-                if expiry <= datetime.now(UTC):
+                db_now = await self.now(db)
+                api_now = datetime.now(UTC)
+                expiry = min(
+                    expiry, session.expires_at, min(db_now, api_now) + timedelta(seconds=10)
+                )
+                if expiry <= max(db_now, api_now):
                     raise HTTPException(409, "The case display authorization expired.")
                 result.update(
                     {

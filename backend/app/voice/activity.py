@@ -7,7 +7,7 @@ frozen case binding and the existing independent human release authority.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException
@@ -105,8 +105,7 @@ class ActivityRecapService(VoiceCaseBindingService):
                         "completed_at": row.completed_at.isoformat() if row.completed_at else None,
                     }
                 )
-            now = await self.now(db)
-            expiry = now + timedelta(seconds=10)
+            expiry = min(await self.now(db), datetime.now(UTC)) + timedelta(seconds=10)
             packet: dict[str, Any] | None = None
             availability = "not_sent"
             sent = [row for row in rows if row.state == "sent" and row.answer_kind == "report"]
@@ -159,7 +158,7 @@ class ActivityRecapService(VoiceCaseBindingService):
                         # Receipt metadata remains useful; a hold never becomes report text.
                         packet = None
             generated = await self.now(db)
-            if expiry <= generated:
+            if expiry <= max(generated, datetime.now(UTC)):
                 raise HTTPException(409, "Voice activity display authorization expired.")
             result = {
                 "kind": "voice_session_activity_recap",

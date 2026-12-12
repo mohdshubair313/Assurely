@@ -56,9 +56,64 @@ test("starts muted, explicitly enables mic, duplicate connect never duplicates d
 });
 test("reconnect stays on same room/session, immediately mutes and needs explicit microphone resume", async () => {
   const f = fixture(); await f.controller.connect(connection, consent); await f.controller.setMicrophone(true);
+  f.state.listener("microphone-activity");
   f.state.listener("reconnecting"); assert.equal(f.controller.getSnapshot().microphone, false);
+  assert.equal(f.controller.getSnapshot().microphoneActivity, false);
   f.state.listener("connected"); await flush(); assert.equal(f.controller.getSnapshot().state, "connected");
   assert.equal(f.controller.getSnapshot().microphone, false); assert.equal(f.state.connects, 1); assert.equal(f.state.mic.at(-1), false);
+  await f.controller.disconnect();
+});
+test("mic input is a one-time indication and resets on mute or disconnect", async () => {
+  const f = fixture();
+  await f.controller.connect(connection, consent);
+  f.state.listener("microphone-activity");
+  assert.equal(f.controller.getSnapshot().microphoneActivity, false);
+  await f.controller.setMicrophone(true);
+  f.state.listener("microphone-activity");
+  const detected = f.controller.getSnapshot();
+  assert.equal(detected.microphoneActivity, true);
+  f.state.listener("microphone-activity");
+  assert.equal(f.controller.getSnapshot(), detected);
+  await f.controller.setMicrophone(false);
+  assert.equal(f.controller.getSnapshot().microphoneActivity, false);
+  await f.controller.setMicrophone(true);
+  f.state.listener("microphone-activity");
+  await f.controller.disconnect();
+  assert.equal(f.controller.getSnapshot().microphoneActivity, false);
+});
+test("a lost microphone clears input without dropping the room and requires explicit re-enable", async () => {
+  const f = fixture();
+  await f.controller.connect(connection, consent);
+  await f.controller.setMicrophone(true);
+  f.state.listener("microphone-activity");
+  f.state.listener("microphone-lost");
+  assert.equal(f.controller.getSnapshot().microphone, false);
+  assert.equal(f.controller.getSnapshot().microphoneActivity, false);
+  assert.equal(f.controller.getSnapshot().state, "connected");
+  assert.match(f.controller.getSnapshot().message, /Microphone connection was interrupted/);
+  assert.deepEqual(f.state.mic, [true]);
+  await f.controller.setMicrophone(true);
+  assert.equal(f.controller.getSnapshot().microphone, true);
+  assert.equal(f.controller.getSnapshot().microphoneActivity, false);
+  assert.equal(f.state.connects, 1);
+  await f.controller.disconnect();
+});
+test("a microphone loss during enable prevents late publication from restoring it", async () => {
+  const f = fixture();
+  let finishEnable;
+  f.room.microphone = async enabled => {
+    f.state.mic.push(enabled);
+    if (enabled) await new Promise(resolve => { finishEnable = resolve; });
+  };
+  await f.controller.connect(connection, consent);
+  const activation = f.controller.setMicrophone(true);
+  await flush();
+  f.state.listener("microphone-lost");
+  finishEnable();
+  await activation;
+  assert.equal(f.controller.getSnapshot().microphone, false);
+  assert.equal(f.controller.getSnapshot().state, "connected");
+  assert.equal(f.state.mic.at(-1), false);
   await f.controller.disconnect();
 });
 test("heartbeat revocation disconnects media and preserves uncertain provider status", async () => {

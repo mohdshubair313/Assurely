@@ -1,6 +1,6 @@
 "use client";
 
-import { Room, RoomEvent, Track } from "livekit-client";
+import { Room, RoomEvent, Track, type Participant, type TrackPublication } from "livekit-client";
 import type { MediaRoom } from "./controller";
 
 /** No provider REST/BYOL credentials belong here. Only a short-lived scoped room token. */
@@ -11,6 +11,7 @@ export function createLiveKitRoom(audioContainer: HTMLElement): MediaRoom {
     reconnectPolicy: { nextRetryDelayInMs: ({ retryCount }) => retryCount < 4 ? Math.min(1000 * 2 ** retryCount, 8000) : null },
   });
   const audioElements = new Set<HTMLMediaElement>();
+  let microphoneRequested = false;
   const attached = (track: Track) => {
     if (track.kind !== Track.Kind.Audio) return;
     const element = track.attach();
@@ -33,7 +34,16 @@ export function createLiveKitRoom(audioContainer: HTMLElement): MediaRoom {
       }
     },
     // LiveKit requests microphone permission only when enabled; camera/screen never requested.
-    microphone: async enabled => { await room.localParticipant.setMicrophoneEnabled(enabled); },
+    microphone: async enabled => {
+      microphoneRequested = enabled;
+      const publication = await room.localParticipant.setMicrophoneEnabled(enabled);
+      if (enabled) {
+        const track = publication?.audioTrack?.mediaStreamTrack;
+        if (!publication || !track || track.readyState !== "live" || !track.enabled || publication.isMuted || publication.isUpstreamPaused) {
+          throw new Error("A live microphone publication is unavailable.");
+        }
+      }
+    },
     startAudio: () => room.startAudio(),
     subscribe: listener => {
       const connected = () => listener("connected");
@@ -41,13 +51,25 @@ export function createLiveKitRoom(audioContainer: HTMLElement): MediaRoom {
       const disconnected = () => listener("disconnected");
       const playback = () => { if (!room.canPlaybackAudio) listener("playback-blocked"); };
       const quality = (value: string, participant: { isLocal: boolean }) => { if (participant.isLocal) listener("quality", value); };
+      const activeSpeakers = (participants: Participant[]) => {
+        if (microphoneRequested && participants.includes(room.localParticipant)) listener("microphone-activity");
+      };
+      const microphoneLost = (publication: TrackPublication, participant: Participant) => {
+        if (!microphoneRequested || participant !== room.localParticipant || publication.source !== Track.Source.Microphone) return;
+        microphoneRequested = false;
+        listener("microphone-lost");
+      };
       room.on(RoomEvent.Connected, connected).on(RoomEvent.Reconnected, connected)
         .on(RoomEvent.Reconnecting, reconnecting).on(RoomEvent.Disconnected, disconnected)
-        .on(RoomEvent.AudioPlaybackStatusChanged, playback).on(RoomEvent.ConnectionQualityChanged, quality);
+        .on(RoomEvent.AudioPlaybackStatusChanged, playback).on(RoomEvent.ConnectionQualityChanged, quality)
+        .on(RoomEvent.ActiveSpeakersChanged, activeSpeakers)
+        .on(RoomEvent.TrackMuted, microphoneLost).on(RoomEvent.LocalTrackUnpublished, microphoneLost);
       return () => {
         room.off(RoomEvent.Connected, connected).off(RoomEvent.Reconnected, connected)
           .off(RoomEvent.Reconnecting, reconnecting).off(RoomEvent.Disconnected, disconnected)
-          .off(RoomEvent.AudioPlaybackStatusChanged, playback).off(RoomEvent.ConnectionQualityChanged, quality);
+          .off(RoomEvent.AudioPlaybackStatusChanged, playback).off(RoomEvent.ConnectionQualityChanged, quality)
+          .off(RoomEvent.ActiveSpeakersChanged, activeSpeakers)
+          .off(RoomEvent.TrackMuted, microphoneLost).off(RoomEvent.LocalTrackUnpublished, microphoneLost);
       };
     },
   };
