@@ -30,7 +30,7 @@ class ManagedEndpointError(VaaniError):
         self.hostname = hostname
 
 
-def validate_managed_endpoint(value: str) -> None:
+def managed_connection_url(value: str) -> str:
     try:
         url = urlsplit(value)
         port = url.port
@@ -38,16 +38,23 @@ def validate_managed_endpoint(value: str) -> None:
         raise ManagedEndpointError("malformed_url") from None
     if url.username is not None or url.password is not None:
         raise ManagedEndpointError("credentials_in_url")
-    if url.scheme != "wss":
-        raise ManagedEndpointError("unexpected_scheme")
+    host = url.hostname or ""
+    dns_name = host if len(host) <= 253 and _DNS_HOST.fullmatch(host) else None
+    if url.scheme in ("http", "ws"):
+        raise ManagedEndpointError("insecure_scheme", dns_name)
+    if not url.scheme:
+        raise ManagedEndpointError("missing_scheme", dns_name)
+    if url.scheme not in ("wss", "https"):
+        raise ManagedEndpointError("unexpected_scheme", dns_name)
     if port not in (None, 443):
         raise ManagedEndpointError("unexpected_port")
     if url.query or url.fragment:
         raise ManagedEndpointError("query_or_fragment")
-    if not trusted_url(value, MANAGED_RTC_HOSTS):
-        host = url.hostname or ""
-        dns_name = host if len(host) <= 253 and _DNS_HOST.fullmatch(host) else None
+    # LiveKit normalizes HTTPS to WSS. Return a single secure form to the browser.
+    canonical_url = url._replace(scheme="wss").geturl()
+    if not trusted_url(canonical_url, MANAGED_RTC_HOSTS):
         raise ManagedEndpointError("hostname_not_allowlisted", dns_name)
+    return canonical_url
 
 
 class ManagedURLFilter(logging.Filter):
@@ -149,7 +156,7 @@ class ManagedVaaniProvider(VaaniVoiceProvider):
             )
         except ValidationError:
             raise VaaniError("managed_connect_contract") from None
-        validate_managed_endpoint(result.lk_url)
+        result.lk_url = managed_connection_url(result.lk_url)
         if any(char.isspace() for char in result.lk_token.get_secret_value()):
             raise VaaniError("managed_connect_contract")
         return result

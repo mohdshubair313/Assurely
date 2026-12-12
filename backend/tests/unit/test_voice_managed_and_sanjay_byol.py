@@ -32,7 +32,7 @@ from app.voice.managed import ManagedVoiceService
 from app.voice.managed_provider import (
     ManagedEndpointError,
     ManagedVaaniProvider,
-    validate_managed_endpoint,
+    managed_connection_url,
 )
 from app.voice.vaani import VaaniError
 
@@ -43,12 +43,17 @@ AGENT = uuid.UUID("00000000-0000-4000-8000-000000000123")
     ("wss://wrong.example.com/path-private", "hostname_not_allowlisted", "wrong.example.com"),
     ("wss://livekit.vaaniresearch.com?token=private", "query_or_fragment", None),
     ("wss://private@wrong.example.com", "credentials_in_url", None),
+    ("ws://livekit.vaaniresearch.com/path-private", "insecure_scheme", "livekit.vaaniresearch.com"),
+    ("http://livekit.vaaniresearch.com/private", "insecure_scheme", "livekit.vaaniresearch.com"),
+    ("livekit.vaaniresearch.com/path-private", "missing_scheme", None),
+    ("https://livekit.vaaniresearch.com:8443/path-private", "unexpected_port", None),
+    ("https://livekit.vaaniresearch.com/path-private#private", "query_or_fragment", None),
 ])
 def test_restricted_endpoint_diagnostic_omits_url_secrets(
     url: str, reason: str, host: str | None,
 ) -> None:
     with pytest.raises(ManagedEndpointError) as exc:
-        validate_managed_endpoint(url)
+        managed_connection_url(url)
     record = safe_exception(exc.value)
     assert record["voice_endpoint_reason"] == reason
     assert record.get("voice_endpoint_hostname") == host
@@ -56,14 +61,17 @@ def test_restricted_endpoint_diagnostic_omits_url_secrets(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("host,allowed", [
-    ("livekit.vaaniresearch.com", True),
-    ("livekit.vaaniresearch.com.example.test", False),
+@pytest.mark.parametrize("url,expected", [
+    ("wss://livekit.vaaniresearch.com", "wss://livekit.vaaniresearch.com"),
+    ("https://livekit.vaaniresearch.com:443/voice", "wss://livekit.vaaniresearch.com:443/voice"),
+    ("https://livekit.vaaniresearch.com.example.test", None),
 ])
-async def test_managed_connect_validates_documented_livekit_host(host: str, allowed: bool) -> None:
+async def test_managed_connect_normalizes_secure_livekit_endpoint(
+    url: str, expected: str | None,
+) -> None:
     def response(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, request=request, json={
-            "lk_url": f"wss://{host}",
+            "lk_url": url,
             "lk_token": "synthetic-scoped-token-only",
             "room_name": "synthetic_room",
         })
@@ -71,8 +79,8 @@ async def test_managed_connect_validates_documented_livekit_host(host: str, allo
     async with httpx.AsyncClient(transport=httpx.MockTransport(response)) as client:
         provider = ManagedVaaniProvider(_settings(uuid.uuid4()), client)
         token = SecretStr("synthetic-session-token")
-        if allowed:
-            assert (await provider.connect(token)).lk_url == f"wss://{host}"
+        if expected is not None:
+            assert (await provider.connect(token)).lk_url == expected
         else:
             with pytest.raises(VaaniError) as exc:
                 await provider.connect(token)
