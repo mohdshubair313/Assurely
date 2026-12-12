@@ -246,6 +246,12 @@ async def _reconcile(
             call.phase = "reconciling"
             event.status, event.reason = "quarantined", "duration_uncertain"
             return
+        if session.state == "ended" and session.error_category == "provider_expiry_settlement":
+            # The receipt is independent evidence. Legacy expiry settlement may
+            # have stamped a local time into last_event_at. Preserve the signed
+            # receipt for review without posting a second settlement.
+            event.reason = "received_after_expiry_settlement"
+            return
         if call.last_event_at and event.event_at < call.last_event_at:
             event.status, event.reason = "quarantined", "contradictory_timestamp"
             return

@@ -528,7 +528,7 @@ class ManagedVoiceService(VoiceSessionService):
                     await db.commit()
 
     async def settle_expired(self, owner: uuid.UUID, session_id: uuid.UUID) -> bool:
-        """Settle an expired uncertain session whose provider token is dead.
+        """Settle an uncertain session after its application deadline.
 
         Only phases in ``EXPIRY_SETTLE_PHASES`` are eligible, rechecked under
         entitlement -> session -> binding -> operation locks. ``awaiting_usage``
@@ -567,10 +567,6 @@ class ManagedVoiceService(VoiceSessionService):
             session.ended_at = session.expires_at
             if call is not None:
                 call.phase = "ended"
-                call.measured_seconds = Decimal(used)
-                call.last_event_at = (
-                    max(_as_utc(call.last_event_at), now) if call.last_event_at else now
-                )
                 call.byol_connection_id = None
                 call.byol_lease_until = None
             op.phase = "ended"

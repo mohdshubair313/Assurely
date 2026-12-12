@@ -18,6 +18,7 @@ from pydantic import SecretStr
 
 from app.api.v1 import voice_development as dev_api
 from app.core.config import Settings
+from app.core.exception_log import safe_exception
 from app.core.security import require_authenticated_user_id
 from app.graph.nodes.guardrail import check_ranking_language, check_unlicensed_advice
 from app.models.db.advisor_review import AdvisorDecision
@@ -26,12 +27,32 @@ from app.models.db.voice_lifecycle import VoiceManagedOperation
 from app.models.db.voice_provider import VoiceProviderCall, VoiceProviderEvent
 from app.voice.byol import SAFE_RESPONSE, BindingDeniedError, ByolTurn, authorize_connection
 from app.voice.byol_evidence import VoiceByolEvidenceService
-from app.voice.events import process_events
+from app.voice.events import _reconcile, process_events
 from app.voice.managed import ManagedVoiceService
-from app.voice.managed_provider import ManagedVaaniProvider
+from app.voice.managed_provider import (
+    ManagedEndpointError,
+    ManagedVaaniProvider,
+    validate_managed_endpoint,
+)
 from app.voice.vaani import VaaniError
 
 AGENT = uuid.UUID("00000000-0000-4000-8000-000000000123")
+
+
+@pytest.mark.parametrize(("url", "reason", "host"), [
+    ("wss://wrong.example.com/path-private", "hostname_not_allowlisted", "wrong.example.com"),
+    ("wss://livekit.vaaniresearch.com?token=private", "query_or_fragment", None),
+    ("wss://private@wrong.example.com", "credentials_in_url", None),
+])
+def test_restricted_endpoint_diagnostic_omits_url_secrets(
+    url: str, reason: str, host: str | None,
+) -> None:
+    with pytest.raises(ManagedEndpointError) as exc:
+        validate_managed_endpoint(url)
+    record = safe_exception(exc.value)
+    assert record["voice_endpoint_reason"] == reason
+    assert record.get("voice_endpoint_hostname") == host
+    assert "private" not in str(record)
 
 
 @pytest.mark.asyncio
@@ -354,10 +375,23 @@ async def test_expired_awaiting_usage_settles_bounded_by_termination_confirmatio
         ("release", 120),
     ]
     assert state.call.phase == "ended"
-    assert state.call.measured_seconds == Decimal(180)
+    assert state.call.measured_seconds is None
+    assert state.call.last_event_at is None
     assert state.op.phase == "ended"
     assert state.op.encrypted_token is None
     assert state.op.encrypted_connection is None
+
+    # Existing expiry-settled records may still carry the former local timestamp.
+    state.call.last_event_at = _PT_NOW
+    late = VoiceProviderEvent(
+        event="call_ended",
+        event_at=_PT_NOW - timedelta(seconds=11),
+        duration=Decimal("175"),
+    )
+    await _reconcile(AsyncMock(), svc, state.ent, state.session, state.call, late)
+    assert (late.status, late.reason) == ("processed", "received_after_expiry_settlement")
+    assert state.ent.consumed_seconds == 180
+    assert len(state.ledger) == 2
 
 
 @pytest.mark.asyncio

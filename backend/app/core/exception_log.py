@@ -252,6 +252,8 @@ def safe_exception(exc: BaseException) -> dict[str, Any]:
     exceptions. Only narrow, structured infrastructure diagnostics survive;
     arbitrary free-form text is redacted because it can echo user or model data.
     """
+    from app.voice.managed_provider import ManagedEndpointError
+
     profile_values = _get_profile_values()
     chain: list[dict[str, Any]] = []
     seen: set[int] = set()
@@ -292,10 +294,18 @@ def safe_exception(exc: BaseException) -> dict[str, Any]:
             scrub_message(raw, profile_values),
         )
 
+        details: dict[str, str] = {}
+        if isinstance(current, ManagedEndpointError):
+            details["voice_endpoint_reason"] = current.reason
+            if current.hostname is not None:
+                details["voice_endpoint_hostname"] = scrub_message(
+                    scrub_secrets(current.hostname), profile_values,
+                )
         chain.append({
             "exception_class": safe_class,
             "message": message,
             "traceback": frames,
+            **details,
         })
         current = current.__cause__ or (
             None if current.__suppress_context__ else current.__context__

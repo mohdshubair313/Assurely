@@ -5,6 +5,7 @@ Provider master/session tokens remain server-side. Live acceptance is still requ
 """
 
 import logging
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -17,6 +18,36 @@ from app.voice.vaani import ROOM_PATTERN, VaaniError, VaaniVoiceProvider, truste
 
 # Exact WebRTC endpoints, including the hostname in Vaani's published SDK example.
 MANAGED_RTC_HOSTS = {"rtc.vaanivoice.ai", "livekit.vaanivoice.ai", "livekit.vaaniresearch.com"}
+_DNS_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+
+
+class ManagedEndpointError(VaaniError):
+    """Only the restricted exception sink should expose this diagnosis."""
+
+    def __init__(self, reason: str, hostname: str | None = None) -> None:
+        super().__init__("connection_host")
+        self.reason = reason
+        self.hostname = hostname
+
+
+def validate_managed_endpoint(value: str) -> None:
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        raise ManagedEndpointError("malformed_url") from None
+    if url.username is not None or url.password is not None:
+        raise ManagedEndpointError("credentials_in_url")
+    if url.scheme != "wss":
+        raise ManagedEndpointError("unexpected_scheme")
+    if port not in (None, 443):
+        raise ManagedEndpointError("unexpected_port")
+    if url.query or url.fragment:
+        raise ManagedEndpointError("query_or_fragment")
+    if not trusted_url(value, MANAGED_RTC_HOSTS):
+        host = url.hostname or ""
+        dns_name = host if len(host) <= 253 and _DNS_HOST.fullmatch(host) else None
+        raise ManagedEndpointError("hostname_not_allowlisted", dns_name)
 
 
 class ManagedURLFilter(logging.Filter):
@@ -118,11 +149,7 @@ class ManagedVaaniProvider(VaaniVoiceProvider):
             )
         except ValidationError:
             raise VaaniError("managed_connect_contract") from None
-        if (
-            not trusted_url(result.lk_url, MANAGED_RTC_HOSTS)
-            or urlsplit(result.lk_url).query
-        ):
-            raise VaaniError("connection_host")
+        validate_managed_endpoint(result.lk_url)
         if any(char.isspace() for char in result.lk_token.get_secret_value()):
             raise VaaniError("managed_connect_contract")
         return result
