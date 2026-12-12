@@ -208,6 +208,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     if (operation.current || !consentReady || !enabled || restoring || refreshRequired || audioActive) return;
     const existing = open ? session : null;
     if (existing && !canConnect(existing)) return;
+    const startWithMicrophone = !existing && !startUnconfirmed;
     operation.current = true;
     setBusy(true);
     const signal = lifetime.signal;
@@ -244,7 +245,9 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
       }
 
       stage = "connect";
-      setNotice("Connecting to Sanjay. Your microphone will stay muted.");
+      setNotice(startWithMicrophone
+        ? "Connecting to Sanjay. Your microphone will turn on after the connection is ready."
+        : "Reconnecting to Sanjay with your microphone muted.");
       const cached = cachedConnection.current;
       const material = cached?.sessionId === value.sessionId && cached.expiresAt > Date.now()
         ? cached
@@ -257,7 +260,16 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
       }));
       const state = controller.getSnapshot().state;
       if (state === "connected") {
-        setNotice("Audio connected. Enable your microphone when you’re ready to speak.");
+        if (startWithMicrophone) {
+          await currentStep(signal, () => controller.setMicrophone(true));
+        }
+        const current = controller.getSnapshot();
+        setNotice(current.microphone
+          ? "Microphone is live. Ask Sanjay how to find a clause or use the workspace."
+          : current.state === "connected"
+            ? "Audio connected. Select Enable microphone before speaking."
+            : "Microphone could not start. Check the input device and refresh this session.");
+        if (current.state === "blocked") setRefreshRequired(true);
       } else if (state === "reconnecting") {
         setNotice("Reconnecting to the same voice session with your microphone muted.");
       } else {
@@ -370,7 +382,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     (!open || (session !== null && canConnect(session)));
   const startLabel = open
     ? session?.phase === "connected" ? "Reconnect audio" : "Connect audio"
-    : startUnconfirmed ? "Recover voice session" : "Start voice session";
+    : startUnconfirmed ? "Recover voice session" : "Start voice session with mic";
 
   return (
     <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-6 px-4 py-8 pb-20 sm:px-6">
@@ -422,7 +434,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
               Voice permissions
             </h2>
             <p className="text-body-xs text-placeholder">
-              Confirm each item, then start the session. You’ll enable the microphone when you’re ready to speak.
+              Starting a new call turns on your microphone after Sanjay connects. You can mute it at any time.
             </p>
           </div>
           {session && (
@@ -465,7 +477,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
             <div className="flex flex-col gap-0.5 pr-4">
               <FieldLabel htmlFor="voice-mic-switch">Allow microphone processing</FieldLabel>
               <FieldDescription>
-                Assurely checks your device first. Your microphone stays muted until you enable it.
+                Assurely checks your device before the call. Reconnecting keeps the microphone muted.
               </FieldDescription>
             </div>
             <Switch

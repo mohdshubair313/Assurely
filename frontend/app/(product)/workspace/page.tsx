@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   RiAddLine,
+  RiArrowDownSLine,
   RiArrowRightLine,
   RiChat3Line,
   RiCheckLine,
@@ -115,6 +116,7 @@ export default function Workspace() {
   const [resumeError, setResumeError] = useState("");
   const [copiedId, setCopiedId] = useState(false);
   const [consentStatus, setConsentStatus] = useState<"unknown" | "granted" | "missing">("unknown");
+  const processingAllowed = consentStatus === "granted";
 
   useEffect(() => {
     if (mode !== "ask") return;
@@ -220,70 +222,73 @@ export default function Workspace() {
     <section className={styles.page}>
       <header className={styles.header}>
         <div>
-          <Badge variant="primary" appearance="soft" size="sm" shape="pill">
-            YOUR COVER, UNDERSTOOD
-          </Badge>
-          <h1>Your health-cover workspace.</h1>
+          <h1>Health insurance workspace</h1>
           <p>
-            Upload your policy PDF, ask coverage questions, or talk with Sanjay — with every figure tied to its source and review status.
+            Start with your policy document or a question about health cover.
           </p>
         </div>
 
-        <div className="flex flex-col items-start gap-2.5 sm:items-end">
-          <div className={styles.actions}>
-            <Button asChild variant="neutral-light" appearance="outline" size="sm">
-              <Link href="/sign-in">
-                <ButtonLabel>Account access</ButtonLabel>
-              </Link>
-            </Button>
-            <SignOutControl />
-          </div>
-
-          {/* Active case session bar — replaces raw UUID cold-start jargon */}
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-light bg-static px-3 py-2 shadow-neutral-2xs">
-            <span className="inline-flex items-center gap-1.5 text-body-xs font-medium text-strongest">
+        <details className={styles.caseTools}>
+          <summary>
+            <RiFolderOpenLine aria-hidden="true" />
+            Case and account
+            <RiArrowDownSLine className={styles.disclosureIcon} aria-hidden="true" />
+          </summary>
+          <div className={styles.caseActions}>
+            <p className="flex items-center gap-2 text-body-xs font-medium text-strongest">
               <StatusBadge variant={session ? "success" : "info"} size="sm" />
-              <span className="font-numeric">{formatCaseReference(session)}</span>
-            </span>
-            <Button
-              type="button"
-              variant="neutral-light"
-              appearance="ghost"
-              size="xs"
-              disabled={!session}
-              onClick={() => void copySessionId()}
-              aria-label="Copy full case ID"
-            >
-              {copiedId ? <RiCheckLine /> : <RiFileCopyLine />}
-              <ButtonLabel>{copiedId ? "Copied" : "Copy ID"}</ButtonLabel>
-            </Button>
-            <Button
-              type="button"
-              variant="neutral-light"
-              appearance="ghost"
-              size="xs"
-              disabled={busy}
-              onClick={() => {
-                setResumeOpen((prev) => !prev);
-                setResumeError("");
-              }}
-            >
-              <RiHistoryLine />
-              <ButtonLabel>Resume case</ButtonLabel>
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              appearance="soft"
-              size="xs"
-              disabled={busy}
-              onClick={startNewCase}
-            >
-              <RiAddLine />
-              <ButtonLabel>New case</ButtonLabel>
-            </Button>
+              <span>{formatCaseReference(session)}</span>
+            </p>
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant="neutral-light"
+                appearance="ghost"
+                size="xs"
+                disabled={!session}
+                onClick={() => void copySessionId()}
+                aria-label="Copy full case ID"
+              >
+                {copiedId ? <RiCheckLine /> : <RiFileCopyLine />}
+                <ButtonLabel>{copiedId ? "Copied" : "Copy ID"}</ButtonLabel>
+              </Button>
+              <Button
+                type="button"
+                variant="neutral-light"
+                appearance="ghost"
+                size="xs"
+                disabled={busy}
+                aria-expanded={resumeOpen}
+                onClick={() => {
+                  setResumeOpen((prev) => !prev);
+                  setResumeError("");
+                }}
+              >
+                <RiHistoryLine />
+                <ButtonLabel>Resume case</ButtonLabel>
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                appearance="soft"
+                size="xs"
+                disabled={busy}
+                onClick={startNewCase}
+              >
+                <RiAddLine />
+                <ButtonLabel>New case</ButtonLabel>
+              </Button>
+            </div>
+            <div className={styles.actions}>
+              <Button asChild variant="neutral-light" appearance="outline" size="sm">
+                <Link href="/sign-in">
+                  <ButtonLabel>Account access</ButtonLabel>
+                </Link>
+              </Button>
+              <SignOutControl />
+            </div>
           </div>
-        </div>
+        </details>
       </header>
 
       <AnimatePresence initial={false}>
@@ -359,131 +364,37 @@ export default function Workspace() {
         )}
       </AnimatePresence>
 
-      {/* Primary guided 3-mode workspace switcher */}
       <Tabs
         value={mode}
         onValueChange={(value) => setMode(value as WorkspaceMode)}
         size="md"
       >
-        <TabsList aria-label="Workspace modes" className="mb-2">
-          <TabsTrigger value="pdf" leading={<RiFileUploadLine />}>
-            Understand your policy PDF
+        <TabsList aria-label="What would you like to do?" className={styles.modeList}>
+          <TabsTrigger className={styles.modeChoice} value="pdf" leading={<RiFileUploadLine />}>
+            <span>Read my policy</span>
+            <span className={styles.modeDetail}>Upload a policy PDF</span>
           </TabsTrigger>
-          <TabsTrigger value="ask" leading={<RiChat3Line />}>
-            Ask / check specific policy
+          <TabsTrigger className={styles.modeChoice} value="ask" leading={<RiChat3Line />}>
+            <span>Ask a question</span>
+            <span className={styles.modeDetail}>A PDF is optional</span>
           </TabsTrigger>
-          <TabsTrigger value="voice" leading={<RiVoiceprintLine />}>
-            Talk to Sanjay
+          <TabsTrigger className={styles.modeChoice} value="voice" leading={<RiVoiceprintLine />}>
+            <span>Talk to Sanjay</span>
+            <span className={styles.modeDetail}>Try the AI voice guide</span>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="pdf" className="mt-4 flex flex-col gap-5">
+        <TabsContent value="pdf" forceMount className="mt-4 data-[state=inactive]:hidden">
           <PrivatePolicyWorkspace />
-
-          {/* Compact connected entry footer for Sanjay & general questions */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-light bg-static p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <StatusBadge variant="info" size="md" />
-              <p className="text-body-xs text-body">
-                Prefer to ask a general health-cover question or speak with Sanjay, Assurely&apos;s AI insurance guide?
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="neutral-light"
-                appearance="outline"
-                size="sm"
-                onClick={() => setMode("ask")}
-              >
-                <RiChat3Line />
-                <ButtonLabel>Ask a general question</ButtonLabel>
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                appearance="soft"
-                size="sm"
-                onClick={() => setMode("voice")}
-              >
-                <RiVoiceprintLine />
-                <ButtonLabel>Talk to Sanjay</ButtonLabel>
-              </Button>
-            </div>
-          </div>
         </TabsContent>
 
         <TabsContent value="ask" className="mt-4">
           <div className={styles.grid}>
             <div className={styles.panel}>
-              <h2>Start with your question</h2>
+              <h2>What would you like to know?</h2>
               <p className="text-body-sm text-placeholder">
-                Messages are sent to the advisory service. Share only the health-cover details needed for your case.
+                Start with a health-cover question. Add details only when they help Assurely answer it.
               </p>
-
-              <div
-                className={
-                  consentStatus === "granted"
-                    ? "mt-4 rounded-xl border border-success-weak bg-success-weakest p-4"
-                    : "mt-4 rounded-xl border border-warning-weak bg-static p-4"
-                }
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <RiShieldCheckLine
-                      className={
-                        consentStatus === "granted"
-                          ? "size-4 text-success-base"
-                          : "size-4 text-primary-base"
-                      }
-                      aria-hidden="true"
-                    />
-                    <h3 className="text-body-sm font-semibold text-strongest">
-                      Permission to process your question
-                    </h3>
-                  </div>
-                  <Badge
-                    variant={consentStatus === "granted" ? "success" : "warning"}
-                    appearance="soft"
-                    size="sm"
-                    shape="pill"
-                  >
-                    {consentStatus === "granted"
-                      ? "Processing allowed"
-                      : "Confirm before sending"}
-                  </Badge>
-                </div>
-                <p className="mt-1.5 text-body-xs leading-relaxed text-body">
-                  Allow Assurely to process the health and family details you submit for health-cover guidance. This does not enable saved-profile memory, updates or voice sharing. You can withdraw below; existing reports and audit records are retained.
-                </p>
-                <div className="mt-3">
-                  <Button
-                    type="button"
-                    variant={consentStatus === "granted" ? "neutral-light" : "primary"}
-                    appearance={consentStatus === "granted" ? "outline" : "soft"}
-                    size="sm"
-                    disabled={busy || !UUID.test(session)}
-                    onClick={() =>
-                      void run(async ({ signal, commit }) => {
-                        await updateConsent("process_comparison", "grant", { signal });
-                        commit(() => {
-                          setConsentStatus("granted");
-                          setMessage(
-                            "Processing allowed for your questions. You can send your question below."
-                          );
-                        });
-                      })
-                    }
-                  >
-                    {consentStatus === "granted" ? <RiCheckLine /> : <RiShieldCheckLine />}
-                    <ButtonLabel>
-                      {consentStatus === "granted"
-                        ? "Processing allowed · confirm again if withdrawn"
-                        : "Allow processing for my questions"}
-                    </ButtonLabel>
-                  </Button>
-                </div>
-              </div>
 
               <form
                 className="mt-4"
@@ -498,7 +409,7 @@ export default function Workspace() {
                     ) {
                       commit(() => setConsentStatus("missing"));
                       throw new Error(
-                        "Allow processing for your questions above before sending. Saving your profile and updates remain separate choices."
+                        "Allow processing for your questions before sending. Saving your profile and updates are separate choices."
                       );
                     }
                     commit(() => setConsentStatus("granted"));
@@ -565,24 +476,6 @@ export default function Workspace() {
                 }}
               >
                 <FieldGroup>
-                  <div className="flex flex-wrap items-center gap-2" aria-label="Example questions">
-                    {QUESTION_EXAMPLES.map((example) => (
-                      <Chip
-                        key={example}
-                        variant="neutral"
-                        appearance="outline"
-                        size="md"
-                        shape="pill"
-                        selected={question === example}
-                        disabled={busy}
-                        onClick={() => setQuestion(example)}
-                      >
-                        <RiSparklingLine aria-hidden="true" />
-                        {example}
-                      </Chip>
-                    ))}
-                  </div>
-
                   <Field size="md">
                     <FieldLabel htmlFor="question">Your question</FieldLabel>
                     <textarea
@@ -596,6 +489,24 @@ export default function Workspace() {
                       onChange={(event) => setQuestion(event.target.value)}
                     />
                   </Field>
+
+                  <div className="flex flex-wrap items-center gap-2" aria-label="Example questions">
+                    {QUESTION_EXAMPLES.map((example) => (
+                      <Chip
+                        key={example}
+                        variant="neutral"
+                        appearance="outline"
+                        size="sm"
+                        shape="pill"
+                        selected={question === example}
+                        disabled={busy}
+                        onClick={() => setQuestion(example)}
+                      >
+                        <RiSparklingLine aria-hidden="true" />
+                        {example}
+                      </Chip>
+                    ))}
+                  </div>
 
                   <Accordion
                     type="multiple"
@@ -827,6 +738,45 @@ export default function Workspace() {
                       </AccordionContent>
                     </AccordionItem>
                   </Accordion>
+
+                  <div className="rounded-xl border border-light bg-weakest p-3.5 sm:p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-body-sm font-semibold text-strongest">
+                        Permission to process your question
+                      </h3>
+                      {processingAllowed && (
+                        <Badge variant="success" appearance="soft" size="sm" shape="pill">
+                          Processing allowed
+                        </Badge>
+                      )}
+                    </div>
+                    <p id="question-consent-details" className="mt-1 text-body-xs leading-relaxed text-body">
+                      Assurely needs permission to use the health and family details you send. Saving your profile, updates and voice sharing are separate choices. You can withdraw access in Privacy controls. Existing reports and audit records are retained.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="neutral-light"
+                      appearance="outline"
+                      size="sm"
+                      className="mt-2.5"
+                      aria-describedby="question-consent-details"
+                      disabled={busy || !UUID.test(session)}
+                      onClick={() =>
+                        void run(async ({ signal, commit }) => {
+                          await updateConsent("process_comparison", "grant", { signal });
+                          commit(() => {
+                            setConsentStatus("granted");
+                            setMessage("Processing allowed for your questions. You can send your question now.");
+                          });
+                        })
+                      }
+                    >
+                      <RiShieldCheckLine />
+                      <ButtonLabel>
+                        {processingAllowed ? "Confirm permission again" : "Allow processing for my questions"}
+                      </ButtonLabel>
+                    </Button>
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-3">
                     <Button
