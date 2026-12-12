@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { RiMicLine, RiMicOffLine, RiVoiceprintLine, RiVolumeUpLine } from "@create-ui/assets/icons";
+import { RiMicLine, RiMicOffLine, RiVolumeUpLine } from "@create-ui/assets/icons";
 import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
-import { InlineAlert, InlineAlertContent, InlineAlertDescription } from "@/components/createui/inline-alert";
 import { StatusBadge } from "@/components/createui/status-badge";
-import { VoiceMediaController, type VoiceConnection, type VoiceConsent } from "@/lib/voice/controller";
+import { VoiceMediaController, type VoiceConsent } from "@/lib/voice/controller";
 
 /** Staging preparation only: intentionally not mounted on VoiceDemo or any customer route.
  * Parent must obtain authenticated server-owned connection material and record actual audio consent.
@@ -14,11 +13,9 @@ import { VoiceMediaController, type VoiceConnection, type VoiceConsent } from "@
  */
 export function VoiceAudioControls({
   controller,
-  connection,
   consent,
 }: {
   controller: VoiceMediaController;
-  connection: VoiceConnection | null;
   consent: VoiceConsent;
 }) {
   const state = useSyncExternalStore(
@@ -59,10 +56,10 @@ export function VoiceAudioControls({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-heading-h5 font-semibold text-strongest">
-            2. AI voice guide · synthetic development audio
+            Call audio
           </h2>
           <p className="mt-1 text-body-sm text-body">
-            This is an AI voice service, not a human advisor. Audio requires your explicit microphone and Vaani processing consent. Use fictional data only. It cannot approve reports or claims.
+            Enable your microphone when you’re ready to talk. For example, ask “What does a waiting period mean?”
           </p>
         </div>
 
@@ -92,24 +89,10 @@ export function VoiceAudioControls({
 
       <div className="flex flex-wrap gap-3">
         <Button
-          variant="primary"
-          appearance="solid"
+          variant={state.microphone ? "neutral-light" : "primary"}
+          appearance={state.microphone ? "outline" : "solid"}
           size="lg"
-          loading={connecting}
-          disabled={!connection || !consented || connected || connecting}
-          onClick={() => {
-            if (connection) void controller.connect(connection, consent);
-          }}
-        >
-          <RiVoiceprintLine />
-          <ButtonLabel>Connect authorized synthetic session</ButtonLabel>
-        </Button>
-
-        <Button
-          variant="neutral-light"
-          appearance="outline"
-          size="lg"
-          disabled={!connected}
+          disabled={!connected || !consented}
           aria-pressed={state.microphone}
           onClick={() => void controller.setMicrophone(!state.microphone)}
         >
@@ -140,24 +123,8 @@ export function VoiceAudioControls({
         </Button>
       </div>
 
-      {!consented && (
-        <InlineAlert variant="warning" appearance="soft">
-          <InlineAlertContent>
-            <InlineAlertDescription className="line-clamp-none">
-              Audio is blocked until disclosure, microphone and vendor-processing consent have been recorded.
-            </InlineAlertDescription>
-          </InlineAlertContent>
-        </InlineAlert>
-      )}
-
-      {!connection && (
-        <p className="text-body-xs text-placeholder">
-          No authorized audio connection is available yet. Prepare a session and audio connection above when ready.
-        </p>
-      )}
-
       <p className="text-body-xs text-placeholder">
-        Disconnecting browser audio does not confirm that a provider call ended. Reserved usage remains under server reconciliation.
+        To close the call with Vaani, use End session.
       </p>
     </section>
   );

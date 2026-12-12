@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import {
@@ -46,11 +46,25 @@ export default function VoiceDevelopment() {
   if (!isLoaded || !userId) {
     return (
       <p role="status" className="mx-auto max-w-[1160px] px-6 py-10 text-body-sm text-body">
-        Sign in to open your voice workspace.
+        {isLoaded ? "Sign in to open your voice workspace." : "Opening your voice workspace."}
       </p>
     );
   }
   return <VoiceWorkspace key={userId} account={userId} />;
+}
+
+function isOpen(session: DevelopmentSession | null) {
+  return session?.state === "reserved" || session?.state === "active";
+}
+
+function canConnect(session: DevelopmentSession) {
+  return isOpen(session) && !session.endRequested && session.expiresAt > Date.now() &&
+    (session.phase === "ready" || session.phase === "created" || session.phase === "connected");
+}
+
+function hasActiveAudio(controller: VoiceMediaController) {
+  const { state } = controller.getSnapshot();
+  return state === "connected" || state === "connecting" || state === "reconnecting";
 }
 
 function VoiceWorkspace({ account: userId }: { account: string }) {
@@ -59,6 +73,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
   const attemptKey = keys.attempt;
   const [lifetime] = useState(() => new WorkspaceLifetime());
   const operation = useRef(false);
+  const cachedConnection = useRef<VoiceConnection | null>(null);
   const audioId = useId();
   const [enabled, setEnabled] = useState(false);
   const [accepted, setAccepted] = useState(false);
@@ -66,8 +81,10 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
   const [vendor, setVendor] = useState(false);
   const consentReady = accepted && microphone && vendor;
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(true);
+  const [startUnconfirmed, setStartUnconfirmed] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const [session, setSession] = useState<DevelopmentSession | null>(null);
-  const [connection, setConnection] = useState<VoiceConnection | null>(null);
   const [notice, setNotice] = useState("Checking synthetic audio availability.");
 
   const controller = useMemo(
@@ -91,6 +108,18 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     [audioId, lifetime]
   );
 
+  const getAudioActive = useCallback(() => hasActiveAudio(controller), [controller]);
+  const audioActive = useSyncExternalStore(controller.subscribe, getAudioActive, getAudioActive);
+  const rememberSession = useCallback((value: DevelopmentSession) => {
+    sessionStorage.setItem(storageKey, value.sessionId);
+    if (!isOpen(value)) {
+      sessionStorage.removeItem(attemptKey);
+      cachedConnection.current = null;
+    }
+    setSession(value);
+    setStartUnconfirmed(false);
+  }, [storageKey, attemptKey]);
+
   useEffect(() => {
     const scope = lifetime.activate();
     void availability({ signal: scope.signal })
@@ -111,51 +140,56 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
       });
 
     void Promise.resolve()
-      .then(() => sessionStorage.getItem(storageKey))
-      .then(async (saved) => {
+      .then(async () => {
+        const saved = sessionStorage.getItem(storageKey);
+        if (!saved && !scope.signal.aborted) {
+          setStartUnconfirmed(Boolean(sessionStorage.getItem(attemptKey)));
+        }
         if (!saved || scope.signal.aborted) return;
         const value = await readDevelopment(saved, { signal: scope.signal });
-        if (!scope.signal.aborted) setSession(value);
+        if (!scope.signal.aborted) rememberSession(value);
       })
       .catch(() => {
         if (!scope.signal.aborted) {
+          setRefreshRequired(true);
           setNotice(
-            "A previous session could not be recovered. Existing usage remains under server reconciliation."
+            "The previous session could not be recovered. Refresh its status before continuing."
           );
         }
+      })
+      .finally(() => {
+        if (!scope.signal.aborted) setRestoring(false);
       });
 
     return () => {
       scope.abort();
       void controller.disconnect();
     };
-  }, [controller, storageKey, lifetime]);
+  }, [controller, storageKey, attemptKey, lifetime, rememberSession]);
 
   const sessionId = session?.sessionId;
+  const open = isOpen(session);
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !open || busy) return;
     const scope = new AbortController();
     let pending = false;
     const timer = setInterval(() => {
-      if (pending) return;
+      if (pending || operation.current) return;
       pending = true;
       void readDevelopment(sessionId, { signal: scope.signal })
         .then((value) => {
-          if (scope.signal.aborted) return;
-          setSession(value);
-          if (["ended", "failed", "expired"].includes(value.state)) {
-            sessionStorage.removeItem(attemptKey);
-          }
-          if (!value.allowed) {
-            setConnection(null);
+          if (scope.signal.aborted || operation.current) return;
+          rememberSession(value);
+          if (!value.allowed && hasActiveAudio(controller)) {
             void controller.disconnect();
           }
         })
         .catch(() => {
-          if (!scope.signal.aborted) {
+          if (!scope.signal.aborted && !operation.current) {
             setSession((previous) => (previous ? { ...previous, allowed: false } : previous));
+            setRefreshRequired(true);
             setNotice(
-              "Session authorization could not be refreshed. Local audio disconnected; server reconciliation remains pending."
+              "The network interrupted the status check. Refresh this session before reconnecting."
             );
             void controller.disconnect();
           }
@@ -168,37 +202,72 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
       scope.abort();
       clearInterval(timer);
     };
-  }, [sessionId, controller, attemptKey]);
+  }, [sessionId, open, busy, controller, rememberSession]);
 
-  async function start() {
-    if (operation.current || !consentReady || !enabled) return;
+  async function startAudio() {
+    if (operation.current || !consentReady || !enabled || restoring || refreshRequired || audioActive) return;
+    const existing = open ? session : null;
+    if (existing && !canConnect(existing)) return;
     operation.current = true;
     setBusy(true);
     const signal = lifetime.signal;
-    let checkingMicrophone = true;
+    let stage: "microphone" | "consent" | "start" | "connect" = "microphone";
     try {
+      setNotice("Checking microphone access. Chrome may ask you to allow it.");
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error();
       // Check actual permission before any provider operation; no recording or transmission here.
       await probeMicrophone(signal, () =>
         navigator.mediaDevices.getUserMedia({ audio: true, video: false })
       );
-      checkingMicrophone = false;
+      stage = "consent";
       await currentStep(signal, () => updateConsent("voice_microphone", "grant", { signal }));
       await currentStep(signal, () =>
         updateConsent("voice_vendor_processing", "grant", { signal })
       );
-      const key = sessionStorage.getItem(attemptKey) ?? crypto.randomUUID();
-      sessionStorage.setItem(attemptKey, key);
-      const value = await currentStep(signal, () => startDevelopment(key, { signal }));
-      sessionStorage.setItem(storageKey, value.sessionId);
-      setSession(value);
-      setNotice(
-        "Session intent recorded. Unknown operations retain their reservation; no replacement call is created."
-      );
+      let value = existing;
+      if (!value) {
+        stage = "start";
+        setNotice(startUnconfirmed ? "Recovering the previous start request." : "Starting the fictional voice session.");
+        const key = sessionStorage.getItem(attemptKey) ?? crypto.randomUUID();
+        sessionStorage.setItem(attemptKey, key);
+        sessionStorage.removeItem(storageKey);
+        setSession(null);
+        setStartUnconfirmed(true);
+        value = await currentStep(signal, () => startDevelopment(key, { signal }));
+        rememberSession(value);
+      }
+      if (!canConnect(value)) {
+        setNotice(isOpen(value)
+          ? "The session is waiting for provider confirmation. You can refresh its status or request an end."
+          : "The voice session has closed. Start another session when ready.");
+        return;
+      }
+
+      stage = "connect";
+      setNotice("Connecting to Sanjay. Your microphone will stay muted.");
+      const cached = cachedConnection.current;
+      const material = cached?.sessionId === value.sessionId && cached.expiresAt > Date.now()
+        ? cached
+        : await currentStep(signal, () => connectDevelopment(value.sessionId, { signal }));
+      cachedConnection.current = material;
+      await currentStep(signal, () => controller.connect(material, {
+        aiDisclosureAccepted: accepted,
+        microphone,
+        vendorProcessing: vendor,
+      }));
+      const state = controller.getSnapshot().state;
+      if (state === "connected") {
+        setNotice("Audio connected. Enable your microphone when you’re ready to speak.");
+      } else if (state === "reconnecting") {
+        setNotice("Reconnecting to the same voice session with your microphone muted.");
+      } else {
+        setRefreshRequired(true);
+        setNotice("Browser audio could not connect. Refresh this session before reconnecting.");
+      }
     } catch (error) {
       if (!signal.aborted) {
-        if (checkingMicrophone) {
-          const name = error instanceof Error ? error.name : "";
+        if (stage === "microphone") {
+          const name = error instanceof Error || error instanceof DOMException ? error.name : "";
           const message = name === "NotAllowedError"
             ? "Chrome blocked microphone capture. Check this site's microphone permission and Windows microphone privacy settings."
             : name === "NotFoundError"
@@ -206,12 +275,17 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
               : name === "NotReadableError"
                 ? "Chrome could not open the microphone. Check the selected input device and close apps using it."
                 : "Chrome did not confirm microphone capture. Check the address bar for a permission prompt and try again.";
-          setNotice(`${message} No voice session was started.`);
+          setNotice(message);
           return;
         }
-        setNotice(
-          "Microphone capture succeeded, but session setup could not be confirmed. Refresh status before retrying."
-        );
+        if (stage === "connect") {
+          setRefreshRequired(true);
+          setNotice("Audio connection could not be confirmed. Refresh this session before reconnecting.");
+        } else {
+          setNotice(stage === "start"
+            ? "The start request could not be confirmed. Recover this same request to check its outcome."
+            : "Audio permissions could not be saved. Try again when your connection is stable.");
+        }
       }
     } finally {
       operation.current = false;
@@ -220,42 +294,30 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
   }
 
   async function refreshStatus() {
-    if (!session || operation.current) return;
+    if (operation.current || restoring) return;
     operation.current = true;
     setBusy(true);
     const signal = lifetime.signal;
     try {
-      const value = await currentStep(signal, () => readDevelopment(session.sessionId, { signal }));
-      setSession(value);
-      if (["ended", "failed", "expired"].includes(value.state)) {
-        sessionStorage.removeItem(attemptKey);
-        setConnection(null);
+      const id = session?.sessionId ?? sessionStorage.getItem(storageKey);
+      if (!id) {
+        setRefreshRequired(false);
+        return;
       }
-      setNotice(`Session refreshed: ${value.phase} (${value.state}).`);
+      const value = await currentStep(signal, () => readDevelopment(id, { signal }));
+      rememberSession(value);
+      if (!value.allowed && hasActiveAudio(controller)) {
+        await currentStep(signal, () => controller.disconnect());
+      }
+      setRefreshRequired(false);
+      setNotice(isOpen(value)
+        ? value.endRequested
+          ? "End requested. Waiting for provider confirmation."
+          : "Session status refreshed."
+        : "Session closed. You can start another session when ready.");
     } catch {
       if (!signal.aborted) {
         setNotice("Session status could not be refreshed. Try again shortly.");
-      }
-    } finally {
-      operation.current = false;
-      if (!signal.aborted) setBusy(false);
-    }
-  }
-
-  async function prepareConnection() {
-    if (!session || operation.current || !consentReady) return;
-    operation.current = true;
-    setBusy(true);
-    const signal = lifetime.signal;
-    try {
-      setConnection(
-        await currentStep(signal, () => connectDevelopment(session.sessionId, { signal }))
-      );
-    } catch {
-      if (!signal.aborted) {
-        setNotice(
-          "Connection could not be confirmed. Refresh this same session; no replacement call was requested."
-        );
       }
     } finally {
       operation.current = false;
@@ -267,7 +329,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     if (operation.current) return;
     operation.current = true;
     setBusy(true);
-    setConnection(null);
+    cachedConnection.current = null;
     const signal = lifetime.signal;
     try {
       await currentStep(signal, () => controller.disconnect());
@@ -282,12 +344,13 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
           ])
         );
       }
-      if (session) {
-        setSession(
-          await currentStep(signal, () => endDevelopment(session.sessionId, { signal }))
-        );
+      if (session && isOpen(session)) {
+        const value = await currentStep(signal, () => endDevelopment(session.sessionId, { signal }));
+        rememberSession(value);
       }
-      setNotice("Termination requested. Usage can settle after expiry if the provider receipt is missing.");
+      setNotice(revoke
+        ? "Audio permission withdrawn. Any open session will close."
+        : "End requested. You can refresh while Assurely waits for provider confirmation.");
     } catch {
       if (!signal.aborted) {
         setNotice(
@@ -300,13 +363,14 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     }
   }
 
-  const open = Boolean(session && ["reserved", "active"].includes(session.state));
   const phaseUnconfirmed = Boolean(
     session && ["start_unknown", "termination_unknown", "awaiting_usage"].includes(session.phase)
   );
-  const canPrepareConnection = Boolean(
-    open && consentReady && !session?.endRequested && !phaseUnconfirmed
-  );
+  const canStartAudio = enabled && consentReady && !restoring && !refreshRequired &&
+    (!open || (session !== null && canConnect(session)));
+  const startLabel = open
+    ? session?.phase === "connected" ? "Reconnect audio" : "Connect audio"
+    : startUnconfirmed ? "Recover voice session" : "Start voice session";
 
   return (
     <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-6 px-4 py-8 pb-20 sm:px-6">
@@ -314,7 +378,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="info" appearance="soft" size="sm" shape="pill" leading={<RiVoiceprintLine />}>
-              Sanjay · AI Voice Development
+              Internal voice test
             </Badge>
             <span className="inline-flex items-center gap-1.5 text-body-xs text-placeholder">
               <StatusBadge variant={enabled ? "success" : "warning"} size="sm" />
@@ -322,10 +386,10 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
             </span>
           </div>
           <h1 className="mt-2 font-display text-heading-h2 text-strongest">
-            AI voice development
+            Talk to Sanjay
           </h1>
           <p className="mt-2 max-w-2xl text-body-sm text-body leading-relaxed">
-            This is a disclosed AI service for fictional development conversations. It cannot verify policy facts, approve a report or replace a qualified human. No paid subscription is enabled.
+            Try Assurely’s AI voice guide with fictional insurance information. Sanjay can discuss general insurance questions. A human advisor can help with decisions about your policy or claim.
           </p>
         </div>
 
@@ -351,15 +415,14 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         </InlineAlertContent>
       </InlineAlert>
 
-      {/* Step 1: Consents + Session lifecycle */}
       <section className="rounded-2xl border border-light bg-static p-6 shadow-neutral-xs">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-heading-h5 font-semibold text-strongest">
-              1. Permissions &amp; session setup
+              Voice permissions
             </h2>
             <p className="text-body-xs text-placeholder">
-              All three permissions are required before a synthetic session starts.
+              Confirm each item, then start the session. You’ll enable the microphone when you’re ready to speak.
             </p>
           </div>
           {session && (
@@ -370,10 +433,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
                 size="sm"
                 shape="pill"
               >
-                Phase: {session.phase}
-              </Badge>
-              <Badge variant="neutral" appearance="outline" size="sm" shape="pill">
-                Reserved: {session.reservedSeconds}s · Used: {session.consumedSeconds}s
+                {session.endRequested && open ? "Ending" : session.phase.replaceAll("_", " ")}
               </Badge>
             </div>
           )}
@@ -382,9 +442,9 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         <div className="flex flex-col gap-3 rounded-xl border border-light bg-weakest p-4">
           <Field size="md" orientation="horizontal" className="justify-between whitespace-normal">
             <div className="flex flex-col gap-0.5 pr-4">
-              <FieldLabel htmlFor="voice-disclosure-switch">Accept AI disclosure</FieldLabel>
+              <FieldLabel htmlFor="voice-disclosure-switch">I understand Sanjay is an AI guide</FieldLabel>
               <FieldDescription>
-                I understand Sanjay is an AI voice guide for fictional development only.
+                I’ll use fictional questions and keep personal details out of the conversation.
               </FieldDescription>
             </div>
             <Switch
@@ -393,7 +453,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
               size="md"
               ioTrigger
               thumbIcon
-              disabled={busy || open}
+              disabled={busy || (open && accepted)}
               checked={accepted}
               onCheckedChange={setAccepted}
             />
@@ -405,7 +465,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
             <div className="flex flex-col gap-0.5 pr-4">
               <FieldLabel htmlFor="voice-mic-switch">Allow microphone processing</FieldLabel>
               <FieldDescription>
-                Checks browser audio permission locally before session dispatch.
+                Assurely checks your device first. Your microphone stays muted until you enable it.
               </FieldDescription>
             </div>
             <Switch
@@ -414,7 +474,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
               size="md"
               ioTrigger
               thumbIcon
-              disabled={busy || open}
+              disabled={busy || (open && microphone)}
               checked={microphone}
               onCheckedChange={setMicrophone}
             />
@@ -424,9 +484,9 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
 
           <Field size="md" orientation="horizontal" className="justify-between whitespace-normal">
             <div className="flex flex-col gap-0.5 pr-4">
-              <FieldLabel htmlFor="voice-vendor-switch">Allow Vaani vendor processing</FieldLabel>
+              <FieldLabel htmlFor="voice-vendor-switch">Allow Vaani to process call audio</FieldLabel>
               <FieldDescription>
-                Permits voice transport with Vaani during this synthetic session.
+                Vaani transcribes your speech and plays Sanjay’s replies during the call.
               </FieldDescription>
             </div>
             <Switch
@@ -435,7 +495,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
               size="md"
               ioTrigger
               thumbIcon
-              disabled={busy || open}
+              disabled={busy || (open && vendor)}
               checked={vendor}
               onCheckedChange={setVendor}
             />
@@ -450,9 +510,9 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
               </InlineAlertIcon>
               <InlineAlertContent>
                 <InlineAlertHeading>
-                  <InlineAlertTitle>Provider start or connection unconfirmed</InlineAlertTitle>
+                  <InlineAlertTitle>Waiting for Vaani to confirm this session</InlineAlertTitle>
                   <InlineAlertDescription className="line-clamp-none">
-                    This session is in <code className="font-numeric">start_unknown</code> so no duplicate call is created. Refresh session status or request session close before starting a fresh session.
+                    Refresh this session to check for an update, or request an end.
                   </InlineAlertDescription>
                 </InlineAlertHeading>
               </InlineAlertContent>
@@ -470,7 +530,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
                 <InlineAlertHeading>
                   <InlineAlertTitle>Provider settlement pending</InlineAlertTitle>
                   <InlineAlertDescription className="line-clamp-none">
-                    Phase is <code className="font-numeric">{session.phase}</code>. Reserved usage stays held until confirmed provider settlement arrives.
+                    Session usage stays reserved while Assurely checks for Vaani’s final receipt.
                   </InlineAlertDescription>
                 </InlineAlertHeading>
               </InlineAlertContent>
@@ -479,52 +539,47 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         )}
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button
-            variant="primary"
-            appearance="solid"
-            size="lg"
-            loading={busy}
-            disabled={!enabled || !consentReady || open}
-            onClick={() => void start()}
-          >
-            <RiMicLine />
-            <ButtonLabel>Prepare fictional development session</ButtonLabel>
-          </Button>
-          <Button
-            variant="neutral-light"
-            appearance="soft"
-            size="md"
-            disabled={busy || !canPrepareConnection}
-            onClick={() => void prepareConnection()}
-          >
-            <ButtonLabel>Prepare audio connection</ButtonLabel>
-          </Button>
-          {session && (
+          {!audioActive && (
+            <Button
+              variant="primary"
+              appearance="solid"
+              size="lg"
+              loading={busy}
+              disabled={busy || !canStartAudio}
+              onClick={() => void startAudio()}
+            >
+              <RiMicLine />
+              <ButtonLabel>{startLabel}</ButtonLabel>
+            </Button>
+          )}
+          {(session || refreshRequired) && (
             <Button
               variant="neutral-light"
               appearance="outline"
               size="md"
-              disabled={busy}
+              disabled={busy || restoring}
               onClick={() => void refreshStatus()}
             >
               <RiRefreshLine />
               <ButtonLabel>Refresh status</ButtonLabel>
             </Button>
           )}
-          <Button
-            variant="danger"
-            appearance="outline"
-            size="md"
-            disabled={busy || !open}
-            onClick={() => void finish()}
-          >
-            <ButtonLabel>Request provider end</ButtonLabel>
-          </Button>
+          {open && (
+            <Button
+              variant="danger"
+              appearance="outline"
+              size="md"
+              disabled={busy || Boolean(session?.endRequested)}
+              onClick={() => void finish()}
+            >
+              <ButtonLabel>End session</ButtonLabel>
+            </Button>
+          )}
           <Button
             variant="danger"
             appearance="ghost"
             size="md"
-            disabled={busy || !accepted}
+            disabled={busy || restoring || (!open && !startUnconfirmed && !consentReady)}
             onClick={() => void finish(true)}
           >
             <ButtonLabel>Withdraw audio consent</ButtonLabel>
@@ -533,28 +588,16 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
 
         {session && (
           <p className="mt-4 text-body-xs text-placeholder" aria-live="polite">
-            Session: <span className="font-numeric text-strongest">{session.phase}</span> · Reserved:{" "}
-            <span className="font-numeric">{session.reservedSeconds}</span> seconds · Settled usage:{" "}
+            Reserved: <span className="font-numeric">{session.reservedSeconds}</span> seconds · Settled usage:{" "}
             <span className="font-numeric">{session.consumedSeconds}</span> seconds.
           </p>
         )}
       </section>
 
-      {userId && (
-        <ReportSpeechConsent
-          key={userId}
-          account={userId}
-          active={open}
-          disabled={busy}
-          onStop={() => finish()}
-        />
-      )}
-
       <div id={audioId} />
 
       <VoiceAudioControls
         controller={controller}
-        connection={connection}
         consent={{
           aiDisclosureAccepted: accepted,
           microphone,
@@ -562,9 +605,13 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         }}
       />
 
-      <p className="text-body-xs text-placeholder">
-        A dashboard connection error alone does not identify a wrong token. The server also requires an authorized call binding, current consent and development gates.
-      </p>
+      <ReportSpeechConsent
+        key={userId}
+        account={userId}
+        active={open}
+        disabled={busy}
+        onStop={() => finish()}
+      />
 
       {session && userId && (
         <VoiceCaseCompanion
