@@ -4,6 +4,13 @@ const { VoiceMediaController, validateConnection } = require("../../artifacts/vo
 const sessionId = "01a67318-7dd7-44ac-b6dd-e11bcb7add40";
 const now = 1_800_000_000_000;
 const connection = { sessionId, roomName: "synthetic-room", url: "wss://rtc.vaanivoice.ai", token: "synthetic-scoped-room-token-only", expiresAt: now + 60_000, synthetic: true };
+
+test("accepts the documented Vaani LiveKit host and rejects a lookalike", () => {
+  validateConnection({ ...connection, url: "wss://livekit.vaaniresearch.com" }, now);
+  assert.throws(() => validateConnection(
+    { ...connection, url: "wss://livekit.vaaniresearch.com.example.test" }, now
+  ));
+});
 const consent = { aiDisclosureAccepted: true, microphone: true, vendorProcessing: true };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture() {

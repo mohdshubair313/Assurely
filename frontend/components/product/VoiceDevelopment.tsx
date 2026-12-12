@@ -287,7 +287,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
           await currentStep(signal, () => endDevelopment(session.sessionId, { signal }))
         );
       }
-      setNotice("Termination requested. Only confirmed provider evidence settles reserved usage.");
+      setNotice("Termination requested. Usage can settle after expiry if the provider receipt is missing.");
     } catch {
       if (!signal.aborted) {
         setNotice(
@@ -534,7 +534,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         {session && (
           <p className="mt-4 text-body-xs text-placeholder" aria-live="polite">
             Session: <span className="font-numeric text-strongest">{session.phase}</span> · Reserved:{" "}
-            <span className="font-numeric">{session.reservedSeconds}</span> seconds · Confirmed usage:{" "}
+            <span className="font-numeric">{session.reservedSeconds}</span> seconds · Settled usage:{" "}
             <span className="font-numeric">{session.consumedSeconds}</span> seconds.
           </p>
         )}

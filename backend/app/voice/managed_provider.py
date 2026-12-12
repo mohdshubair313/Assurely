@@ -15,6 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, f
 from app.voice.dialogue import TEST_GREETING
 from app.voice.vaani import ROOM_PATTERN, VaaniError, VaaniVoiceProvider, trusted_url
 
+# Exact WebRTC endpoints, including the hostname in Vaani's published SDK example.
+MANAGED_RTC_HOSTS = {"rtc.vaanivoice.ai", "livekit.vaanivoice.ai", "livekit.vaaniresearch.com"}
+
 
 class ManagedURLFilter(logging.Filter):
     """The official status contract embeds a session credential in its URL path."""
@@ -116,7 +119,7 @@ class ManagedVaaniProvider(VaaniVoiceProvider):
         except ValidationError:
             raise VaaniError("managed_connect_contract") from None
         if (
-            not trusted_url(result.lk_url, {"rtc.vaanivoice.ai", "livekit.vaanivoice.ai"})
+            not trusted_url(result.lk_url, MANAGED_RTC_HOSTS)
             or urlsplit(result.lk_url).query
         ):
             raise VaaniError("connection_host")

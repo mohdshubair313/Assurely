@@ -34,6 +34,30 @@ from app.voice.vaani import VaaniError
 AGENT = uuid.UUID("00000000-0000-4000-8000-000000000123")
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host,allowed", [
+    ("livekit.vaaniresearch.com", True),
+    ("livekit.vaaniresearch.com.example.test", False),
+])
+async def test_managed_connect_validates_documented_livekit_host(host: str, allowed: bool) -> None:
+    def response(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, request=request, json={
+            "lk_url": f"wss://{host}",
+            "lk_token": "synthetic-scoped-token-only",
+            "room_name": "synthetic_room",
+        })
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(response)) as client:
+        provider = ManagedVaaniProvider(_settings(uuid.uuid4()), client)
+        token = SecretStr("synthetic-session-token")
+        if allowed:
+            assert (await provider.connect(token)).lk_url == f"wss://{host}"
+        else:
+            with pytest.raises(VaaniError) as exc:
+                await provider.connect(token)
+            assert exc.value.category == "connection_host"
+
+
 def _settings(owner: uuid.UUID) -> Settings:
     return Settings(
         _env_file=None,

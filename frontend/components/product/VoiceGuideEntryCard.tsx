@@ -64,7 +64,7 @@ export default function VoiceGuideEntryCard({ sessionId }: { sessionId: string }
               Talk to Sanjay
             </h2>
             <p className="max-w-2xl text-body-sm text-body leading-relaxed">
-              Sanjay is Assurely&apos;s AI insurance guide for spoken policy explanations. Voice audio connects only after you review the AI disclosure, grant microphone and Vaani processing consent, and bind an authorized case.
+              Try a fictional conversation with Sanjay, Assurely&apos;s AI voice guide. Audio requires microphone and Vaani processing consent. Link a reviewed case only if you want Sanjay to read its report.
             </p>
           </div>
         </div>
