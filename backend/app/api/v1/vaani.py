@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import logging
 import re
 import uuid
 
@@ -30,6 +31,7 @@ EVIDENCE_GREETING = (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 BODY_RECEIVE_TIMEOUT = 5
 
 
@@ -128,6 +130,8 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
     connection_id = uuid.uuid4()
     claimed = False
     accepted = False
+    turns_sent = 0
+    outcome = "disconnect"
 
     async def check_connection(response_id: int | None = None) -> None:
         await asyncio.wait_for(
@@ -211,17 +215,26 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                     "content_complete": True,
                 }
             )
+            turns_sent += 1
     except WebSocketDisconnect:
         pass
     except HTTPException as exc:
+        outcome = "authorization_denied" if exc.status_code < 500 else "authorization_error"
         await free_lease()
         await websocket.close(code=1008 if exc.status_code < 500 else 1011)
     except (BindingDeniedError, ValidationError, ValueError, TypeError, RecursionError):
+        outcome = "protocol_or_binding_denied"
         await free_lease()
         await websocket.close(code=1008)
     except Exception:
+        outcome = "connection_error"
         # A protocol/DB outage never falls through to a platform LLM or raw error response.
         await free_lease()
         await websocket.close(code=1011 if accepted else 1008)
     finally:
         await free_lease()
+        if not settings.voice_byol_evidence_enabled:
+            logger.info(
+                "Vaani BYOL closed accepted=%s replies_sent=%d outcome=%s",
+                accepted, turns_sent, outcome,
+            )

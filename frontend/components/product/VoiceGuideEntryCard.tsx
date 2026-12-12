@@ -115,7 +115,7 @@ export default function VoiceGuideEntryCard({ sessionId }: { sessionId: string }
               <div className="flex flex-col gap-2.5 rounded-xl border border-light bg-static p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ui-caption-xs text-placeholder uppercase">
-                    Active case ready to bind
+                    Workspace case reference
                   </span>
                   <Badge variant="neutral" appearance="outline" size="xs">
                     {formatCaseReference(sessionId)}
@@ -167,7 +167,7 @@ export default function VoiceGuideEntryCard({ sessionId }: { sessionId: string }
           </InlineAlertIcon>
           <InlineAlertContent>
             <InlineAlertDescription className="line-clamp-none">
-              Sanjay explains policy terms and cannot approve claims or replace a qualified human reviewer.
+              Sanjay can show you where to upload a policy or look for a clause. Ask about your actual cover in the workspace.
             </InlineAlertDescription>
           </InlineAlertContent>
         </InlineAlert>

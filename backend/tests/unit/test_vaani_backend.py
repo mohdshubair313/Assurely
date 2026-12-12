@@ -324,11 +324,13 @@ def test_byol_documented_handshake_safe_response_and_invalid_call(
 def test_byol_operational_help_and_duplicate_json_fail_closed(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     from unittest.mock import AsyncMock
 
     from app.voice.dialogue import TEST_GREETING
 
+    caplog.set_level("INFO", logger=api.__name__)
     auth = AsyncMock()
     monkeypatch.setattr(api, "authorize_connection", auth)
     monkeypatch.setattr(api, "release_connection", AsyncMock())
@@ -347,15 +349,28 @@ def test_byol_operational_help_and_duplicate_json_fail_closed(
         assert "Sanjay" in ws.receive_json()["content"]
         assert auth.call_args is not None
         assert auth.call_args.args[-1] == 1
+        phrase = "How do I use Ashirley to check a missing clause in my policy?"
+        ws.send_json({
+            "interaction_type": "response_required",
+            "response_id": 2,
+            "call_id": ROOM,
+            "transcript": [{"role": "user", "content": phrase}],
+        })
+        reply = ws.receive_json()
+        assert reply["response_id"] == 2
+        assert reply["content_complete"] is True
+        assert "policy wording and schedule" in reply["content"]
         ws.send_text(
-            '{"interaction_type":"response_required","response_id":2,'
-            '"response_id":3,"call_id":"' + ROOM + '","transcript":[]}'
+            '{"interaction_type":"response_required","response_id":3,'
+            '"response_id":4,"call_id":"' + ROOM + '","transcript":[]}'
         )
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
         assert exc.value.code == 1008
         # Ambiguous identifiers never reach durable turn authorization.
-        assert auth.call_count == 2
+        assert auth.call_count == 3
+    assert "accepted=True replies_sent=2 outcome=protocol_or_binding_denied" in caplog.text
+    assert phrase not in caplog.text
 
 
 def test_byol_non_evidence_handles_update_only_and_rejects_mismatched_call(

@@ -78,3 +78,15 @@ def test_goodbye_cannot_claim_provider_termination():
 
 def test_audio_check_does_not_claim_downstream_playback_succeeded():
     assert "If you can hear" in operational_response(turn("Can you hear me?"))
+
+
+@pytest.mark.parametrize("phrase", [
+    "How do I find a clause in my policy?",
+    "If I want to use this platform Ashirley, then how do I use that, "
+    "and how do I check my missing clause in my insurance policy?",
+])
+def test_clause_lookup_returns_only_workspace_directions(phrase):
+    answer = operational_response(turn(phrase))
+    assert "policy wording and schedule" in answer
+    assert "clause name or question" in answer
+    assert "Ashirley" not in answer

@@ -7,6 +7,7 @@ Actual insurance answers still require the independently guarded evidence path.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import TYPE_CHECKING
 
@@ -44,6 +45,12 @@ _RESPONSES = {
         "add its documents in the private policy area first. Share only details "
         "needed for the question; I cannot verify an insurance answer in this test call."
     ),
+    "clause": (
+        "Open your Assurely workspace and choose the policy PDF option. "
+        "Add the policy wording and schedule, then type the clause name or question. "
+        "If the wording is missing from your file, ask your insurer for the full policy wording "
+        "so you can check it there."
+    ),
     "thanks": "You're welcome. Is there anything else about using Assurely I can help with?",
     "goodbye": (
         "Take care. Use the end-session control on screen to request the call to end, "
@@ -77,6 +84,8 @@ _PHRASES = {
     "goodbye": {"bye", "goodbye", "bye sanjay", "end the call", "end this call"},
     "audio": {"can you hear me", "am i audible", "hello can you hear me"},
 }
+_CLAUSE = re.compile(r"\b(?:clause|clauses)\b")
+_FIND_CLAUSE = re.compile(r"\b(?:find|check|locate|where|missing)\b")
 
 
 def operational_response(turn: ByolTurn) -> str | None:
@@ -90,6 +99,9 @@ def operational_response(turn: ByolTurn) -> str | None:
     for intent, phrases in _PHRASES.items():
         if value in phrases:
             return _RESPONSES[intent]
+    # A conversational clause lookup can only select static workspace directions.
+    if _CLAUSE.search(value) and _FIND_CLAUSE.search(value):
+        return _RESPONSES["clause"]
     return None
 
 

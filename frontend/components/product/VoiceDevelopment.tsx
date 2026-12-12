@@ -108,8 +108,8 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     [audioId, lifetime]
   );
 
-  const getAudioActive = useCallback(() => hasActiveAudio(controller), [controller]);
-  const audioActive = useSyncExternalStore(controller.subscribe, getAudioActive, getAudioActive);
+  const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const audioActive = hasActiveAudio(controller);
   const rememberSession = useCallback((value: DevelopmentSession) => {
     sessionStorage.setItem(storageKey, value.sessionId);
     if (!isOpen(value)) {
@@ -264,12 +264,12 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
           await currentStep(signal, () => controller.setMicrophone(true));
         }
         const current = controller.getSnapshot();
-        setNotice(current.microphone
-          ? "Microphone is live. Ask Sanjay how to find a clause or use the workspace."
-          : current.state === "connected"
-            ? "Audio connected. Select Enable microphone before speaking."
-            : "Microphone could not start. Check the input device and refresh this session.");
-        if (current.state === "blocked") setRefreshRequired(true);
+        if (current.state === "blocked") {
+          setRefreshRequired(true);
+          setNotice("Microphone could not start. Check the input device and refresh this session.");
+        } else {
+          setNotice("You can reconnect to this session or request an end while it is open.");
+        }
       } else if (state === "reconnecting") {
         setNotice("Reconnecting to the same voice session with your microphone muted.");
       } else {
@@ -383,6 +383,13 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
   const startLabel = open
     ? session?.phase === "connected" ? "Reconnect audio" : "Connect audio"
     : startUnconfirmed ? "Recover voice session" : "Start voice session with mic";
+  const audioNotice = media.state === "connected"
+    ? media.microphone
+      ? "Mic live. Ask Sanjay how to find a clause or use the workspace."
+      : "Mic muted. Select Enable microphone before speaking."
+    : media.state === "reconnecting"
+      ? "Reconnecting to the same session. Your microphone is muted."
+      : notice;
 
   return (
     <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-6 px-4 py-8 pb-20 sm:px-6">
@@ -423,7 +430,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
 
       <InlineAlert variant="info" appearance="soft" role="status" aria-live="polite">
         <InlineAlertContent>
-          <InlineAlertDescription className="line-clamp-none">{notice}</InlineAlertDescription>
+          <InlineAlertDescription className="line-clamp-none">{audioNotice}</InlineAlertDescription>
         </InlineAlertContent>
       </InlineAlert>
 

@@ -59,7 +59,9 @@ export function VoiceAudioControls({
             Call audio
           </h2>
           <p className="mt-1 text-body-sm text-body">
-            Enable your microphone when you’re ready. Try “Can you hear me?” or “How do I upload my policy?”
+            {state.microphone
+              ? "Try “How do I find a clause in my policy?”"
+              : "Wait for Mic live before speaking. You can mute or enable it here."}
           </p>
         </div>
 
