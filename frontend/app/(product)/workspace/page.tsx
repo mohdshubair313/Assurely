@@ -851,28 +851,8 @@ export default function Workspace() {
               </div>
 
               <p className="text-body-xs text-placeholder">
-                Keep this case identifier to return later. Private case access requires the same signed-in account.
+                Open Case and account to copy this case ID or resume a saved case. Use the same signed-in account to access it.
               </p>
-
-              <Field size="sm" className="mt-4">
-                <FieldLabel htmlFor="case-id">Case identifier</FieldLabel>
-                <Input
-                  id="case-id"
-                  disabled={busy}
-                  value={session}
-                  maxLength={36}
-                  onChange={(event) => {
-                    const next = event.target.value.trim();
-                    if (UUID.test(next)) {
-                      setSession(next.toLowerCase());
-                      setView(null);
-                    }
-                  }}
-                />
-                <FieldDescription>
-                  Automatically initialized when you open the workspace.
-                </FieldDescription>
-              </Field>
 
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button

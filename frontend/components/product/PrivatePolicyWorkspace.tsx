@@ -124,6 +124,11 @@ export default function PrivatePolicyWorkspace() {
       (document) => document.kind === "schedule" && document.state === "ready"
     )
   );
+  const hasWording = Boolean(
+    policy?.documents.some(
+      (document) => document.kind === "wording" && document.state === "ready"
+    )
+  );
   const hasMembers = Boolean(policy && policy.members.length > 0);
 
   const steps = [
@@ -571,7 +576,7 @@ export default function PrivatePolicyWorkspace() {
                 </ul>
               )}
 
-              {!hasSchedule && (
+              {(!hasWording || !hasSchedule) && (
                 <div className="mt-4">
                   <InlineAlert variant="warning" appearance="soft" role="status">
                     <InlineAlertIcon>
@@ -579,7 +584,9 @@ export default function PrivatePolicyWorkspace() {
                     </InlineAlertIcon>
                     <InlineAlertContent>
                       <InlineAlertDescription className="line-clamp-none">
-                        Next: upload your personal policy schedule so member dates and selected benefits can be checked.
+                        {hasWording
+                          ? "Next, upload your personal policy schedule to check member dates and selected benefits."
+                          : "Next, upload a searchable copy of the policy wording so Assurely can read the clauses."}
                       </InlineAlertDescription>
                     </InlineAlertContent>
                   </InlineAlert>

@@ -195,8 +195,10 @@ test("workspace reports unreadable PDFs, retry and missing schedule guidance", a
   await documents.getByRole("button", { name: "Retry processing" }).click();
   await expect(documents).toContainText("failed");
   await documents.getByRole("button", { name: "Remove file" }).click();
-  await expect(documents).not.toContainText("synthetic-unreadable.pdf");
-  await expect(page.getByText(/Next: upload your personal policy schedule/)).toBeVisible();
+  await expect(page.getByText("synthetic-unreadable.pdf", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/upload a searchable copy of the policy wording/)).toBeVisible();
+  await addFile(page, "Policy wording", "synthetic-wording.pdf");
+  await expect(page.getByText(/upload your personal policy schedule/)).toBeVisible();
 });
 
 test("CIS conflict stays held until an independent reviewer records a sourced resolution", async ({ page, context, browser }) => {
