@@ -371,7 +371,9 @@ class ManagedVoiceService(VoiceSessionService):
             claimed_lease = op.lease_until
             encrypted = op.encrypted_token
             cap = int((session.expires_at - now).total_seconds())
-            if action == "creating" and cap < 60:
+            if action == "creating" and (
+                session.expires_at <= now or session.reserved_seconds < 60
+            ):
                 op.phase, op.end_requested, op.lease_until = "pending_create", True, None
                 await db.commit()
                 return
@@ -392,7 +394,9 @@ class ManagedVoiceService(VoiceSessionService):
                 SecretStr(self.cipher().decrypt(encrypted.encode()).decode()) if encrypted else None
             )
             if action == "creating":
-                created = await self.provider.create(session_id, min(cap, 1800))
+                # Provider TTL starts at creation, while our local deadline starts at reservation.
+                # Preserve that deadline and allow the provider's minimum for a 60-second test.
+                created = await self.provider.create(session_id, max(60, min(cap, 1800)))
             elif action == "binding":
                 assert token is not None
                 status_result = await self.provider.status(token)
