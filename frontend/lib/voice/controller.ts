@@ -21,7 +21,9 @@ export interface VoiceMediaDependencies {
 const initial: MediaSnapshot = { state: "idle", microphone: false, playbackBlocked: false, quality: "unknown", message: "Audio is not connected." };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Keep in sync with MANAGED_RTC_HOSTS on the backend.
-const hosts = new Set(["rtc.vaanivoice.ai", "livekit.vaanivoice.ai", "livekit.vaaniresearch.com"]);
+const hosts = new Set([
+  "server.vaanivoice.ai", "rtc.vaanivoice.ai", "livekit.vaanivoice.ai", "livekit.vaaniresearch.com",
+]);
 export function validateConnection(value: VoiceConnection, now: number): void {
   const url = new URL(value.url);
   if (!uuid.test(value.sessionId) || !/^[A-Za-z0-9_-]{1,200}$/.test(value.roomName) || value.synthetic !== true ||

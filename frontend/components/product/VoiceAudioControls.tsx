@@ -59,7 +59,7 @@ export function VoiceAudioControls({
             Call audio
           </h2>
           <p className="mt-1 text-body-sm text-body">
-            Enable your microphone when you’re ready to talk. For example, ask “What does a waiting period mean?”
+            Enable your microphone when you’re ready. Try “Can you hear me?” or “How do I upload my policy?”
           </p>
         </div>
 

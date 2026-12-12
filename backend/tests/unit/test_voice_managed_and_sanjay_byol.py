@@ -63,8 +63,8 @@ def test_restricted_endpoint_diagnostic_omits_url_secrets(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url,expected", [
     ("wss://livekit.vaaniresearch.com", "wss://livekit.vaaniresearch.com"),
-    ("https://livekit.vaaniresearch.com:443/voice", "wss://livekit.vaaniresearch.com:443/voice"),
-    ("https://livekit.vaaniresearch.com.example.test", None),
+    ("https://server.vaanivoice.ai:443/voice", "wss://server.vaanivoice.ai:443/voice"),
+    ("https://server.vaanivoice.ai.example.test", None),
 ])
 async def test_managed_connect_normalizes_secure_livekit_endpoint(
     url: str, expected: str | None,

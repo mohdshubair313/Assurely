@@ -389,7 +389,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
             Talk to Sanjay
           </h1>
           <p className="mt-2 max-w-2xl text-body-sm text-body leading-relaxed">
-            Try Assurely’s AI voice guide with fictional insurance information. Sanjay can discuss general insurance questions. A human advisor can help with decisions about your policy or claim.
+            Try Assurely’s AI voice guide with fictional information. Sanjay can help you upload a policy or find the question area. Use the workspace to ask about your coverage.
           </p>
         </div>
 

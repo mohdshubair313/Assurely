@@ -16,8 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, f
 from app.voice.dialogue import TEST_GREETING
 from app.voice.vaani import ROOM_PATTERN, VaaniError, VaaniVoiceProvider, trusted_url
 
-# Exact WebRTC endpoints, including the hostname in Vaani's published SDK example.
-MANAGED_RTC_HOSTS = {"rtc.vaanivoice.ai", "livekit.vaanivoice.ai", "livekit.vaaniresearch.com"}
+# Exact WebRTC endpoints, including the host returned by Vaani's managed connect API.
+MANAGED_RTC_HOSTS = {
+    "server.vaanivoice.ai",
+    "rtc.vaanivoice.ai",
+    "livekit.vaanivoice.ai",
+    "livekit.vaaniresearch.com",
+}
 _DNS_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 
 
