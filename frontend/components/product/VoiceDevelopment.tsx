@@ -175,12 +175,14 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     operation.current = true;
     setBusy(true);
     const signal = lifetime.signal;
+    let checkingMicrophone = true;
     try {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error();
       // Check actual permission before any provider operation; no recording or transmission here.
       await probeMicrophone(signal, () =>
         navigator.mediaDevices.getUserMedia({ audio: true, video: false })
       );
+      checkingMicrophone = false;
       await currentStep(signal, () => updateConsent("voice_microphone", "grant", { signal }));
       await currentStep(signal, () =>
         updateConsent("voice_vendor_processing", "grant", { signal })
@@ -193,10 +195,22 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
       setNotice(
         "Session intent recorded. Unknown operations retain their reservation; no replacement call is created."
       );
-    } catch {
+    } catch (error) {
       if (!signal.aborted) {
+        if (checkingMicrophone) {
+          const name = error instanceof Error ? error.name : "";
+          const message = name === "NotAllowedError"
+            ? "Chrome blocked microphone capture. Check this site's microphone permission and Windows microphone privacy settings."
+            : name === "NotFoundError"
+              ? "Chrome found no microphone. Connect one or select an input device in Chrome."
+              : name === "NotReadableError"
+                ? "Chrome could not open the microphone. Check the selected input device and close apps using it."
+                : "Chrome did not confirm microphone capture. Check the address bar for a permission prompt and try again.";
+          setNotice(`${message} No voice session was started.`);
+          return;
+        }
         setNotice(
-          "Start could not be confirmed. Check microphone access and refresh status; retries retain the same request key."
+          "Microphone capture succeeded, but session setup could not be confirmed. Refresh status before retrying."
         );
       }
     } finally {
