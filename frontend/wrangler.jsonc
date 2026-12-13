@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "assurely-frontend",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "keep_vars": true,
+  "vars": {
+    "APP_ORIGIN": "https://assurely.shubair.in",
+    "BACKEND_URL": "https://assurely-production.up.railway.app"
+  },
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "assurely-frontend"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
+  }
+}
