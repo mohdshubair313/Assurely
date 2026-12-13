@@ -38,11 +38,8 @@ async def dependencies_ready() -> bool:
             results = await asyncio.gather(database_ready(), redis_ready(), return_exceptions=True)
             for name, result in zip(("database", "redis"), results, strict=True):
                 if result is not True:
-                    logger.warning(
-                        "Readiness dependency %s unavailable (%s)",
-                        name,
-                        type(result).__name__ if isinstance(result, BaseException) else "false",
-                    )
+                    # The privacy filter preserves logger names and removes message arguments.
+                    logger.getChild(name).warning("Readiness dependency unavailable")
             return all(result is True for result in results)
     except Exception as exc:
         logger.warning("Readiness probe failed (%s)", type(exc).__name__)

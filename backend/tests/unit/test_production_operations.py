@@ -32,8 +32,13 @@ def test_conflicting_tls_modes_fail():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("db_ok,redis_ok", [(True, True), (False, True), (True, False)])
-async def test_readiness_checks_both_dependencies(db_ok, redis_ok):
+@pytest.mark.parametrize("db_ok,redis_ok,failed_dependencies", [
+    (True, True, set()),
+    (False, True, {"database"}),
+    (True, False, {"redis"}),
+    (False, False, {"database", "redis"}),
+])
+async def test_readiness_checks_both_dependencies(db_ok, redis_ok, failed_dependencies, caplog):
     db = AsyncMock()
     db.__aenter__.return_value = db
     db.scalar.return_value = "013_vaani_backend" if db_ok else "012_voice_lifecycle"
@@ -43,6 +48,11 @@ async def test_readiness_checks_both_dependencies(db_ok, redis_ok):
         "app.ops.readiness.get_redis_client", AsyncMock(return_value=redis),
     ):
         assert await dependencies_ready() is (db_ok and redis_ok)
+    assert {
+        record.name.removeprefix("app.ops.readiness.")
+        for record in caplog.records
+        if record.name.startswith("app.ops.readiness.")
+    } == failed_dependencies
 
 
 @pytest.mark.asyncio
