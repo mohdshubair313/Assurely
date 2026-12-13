@@ -35,6 +35,7 @@ import {
   type DevelopmentSession,
 } from "@/lib/voice/api";
 import {
+  checkMicrophoneInput,
   currentStep,
   probeMicrophone,
   workspaceStorageKeys,
@@ -81,6 +82,8 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
   const [vendor, setVendor] = useState(false);
   const consentReady = accepted && microphone && vendor;
   const [busy, setBusy] = useState(false);
+  const [checkingMic, setCheckingMic] = useState(false);
+  const [micCheck, setMicCheck] = useState("");
   const [restoring, setRestoring] = useState(true);
   const [startUnconfirmed, setStartUnconfirmed] = useState(false);
   const [refreshRequired, setRefreshRequired] = useState(false);
@@ -302,6 +305,35 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     } finally {
       operation.current = false;
       if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  async function checkLocalMic() {
+    if (operation.current || open || audioActive || restoring) return;
+    operation.current = true;
+    setBusy(true);
+    setCheckingMic(true);
+    setMicCheck("Speak for a moment. This check runs only on this device.");
+    const signal = lifetime.signal;
+    try {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error();
+      const detected = await checkMicrophoneInput(signal, () =>
+        navigator.mediaDevices.getUserMedia({ audio: true, video: false }), new AudioContext());
+      setMicCheck(detected
+        ? "Chrome detected sound. You can start a call when ready."
+        : "Chrome detected no sound. Check your selected input and try speaking again.");
+    } catch (error) {
+      if (!signal.aborted) {
+        setMicCheck(error instanceof DOMException && error.name === "NotAllowedError"
+          ? "Chrome blocked microphone access. Allow it for this site and try again."
+          : "Microphone test unavailable. Check the input device and Chrome permissions.");
+      }
+    } finally {
+      operation.current = false;
+      if (!signal.aborted) {
+        setBusy(false);
+        setCheckingMic(false);
+      }
     }
   }
 
@@ -563,12 +595,25 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
               variant="primary"
               appearance="solid"
               size="lg"
-              loading={busy}
+              loading={busy && !checkingMic}
               disabled={busy || !canStartAudio}
               onClick={() => void startAudio()}
             >
               <RiMicLine />
               <ButtonLabel>{startLabel}</ButtonLabel>
+            </Button>
+          )}
+          {!open && !audioActive && (
+            <Button
+              type="button"
+              variant="neutral-light"
+              appearance="outline"
+              size="md"
+              loading={checkingMic}
+              disabled={busy || restoring}
+              onClick={() => void checkLocalMic()}
+            >
+              <ButtonLabel>Test microphone</ButtonLabel>
             </Button>
           )}
           {(session || refreshRequired) && (
@@ -605,6 +650,7 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
           </Button>
         </div>
 
+        {!open && micCheck && <p className="mt-3 text-body-sm text-body" role="status">{micCheck}</p>}
         {session && (
           <p className="mt-4 text-body-xs text-placeholder" aria-live="polite">
             Reserved: <span className="font-numeric">{session.reservedSeconds}</span> seconds · Settled usage:{" "}

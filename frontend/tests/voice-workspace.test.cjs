@@ -1,6 +1,6 @@
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { workspaceStorageKeys, probeMicrophone, currentStep, WorkspaceLifetime } = require('../../artifacts/voice-next/voice/workspace-lifetime.js');
+const { workspaceStorageKeys, probeMicrophone, checkMicrophoneInput, currentStep, WorkspaceLifetime } = require('../../artifacts/voice-next/voice/workspace-lifetime.js');
 const { startDevelopment, connectDevelopment } = require('../../artifacts/voice-next/voice/api.js');
 const originalFetch = global.fetch;
 afterEach(() => { global.fetch = originalFetch; });
@@ -43,6 +43,49 @@ test('account exit immediately ends an unanswered microphone probe', async () =>
   const pending = probeMicrophone(controller.signal, () => new Promise(() => {}));
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
+});
+
+function inputFixture(level) {
+  const state = { sampled: 0, stopped: 0, disconnected: 0, closed: 0 };
+  const stream = { getTracks: () => [{ stop: () => state.stopped++ }] };
+  const audio = {
+    state: 'running',
+    createMediaStreamSource: () => ({ connect() {}, disconnect: () => state.disconnected++ }),
+    createAnalyser: () => ({ fftSize: 32, getFloatTimeDomainData(data) { state.sampled++; data.fill(level); } }),
+    close: async () => { state.closed++; },
+  };
+  return { state, stream, audio };
+}
+
+test('local microphone check distinguishes sound from silence without a provider request', async () => {
+  global.fetch = async () => assert.fail('local microphone check must not call the network');
+  for (const [level, detected] of [[0.08, true], [0, false]]) {
+    const { state, stream, audio } = inputFixture(level);
+    assert.equal(await checkMicrophoneInput(new AbortController().signal, async () => stream, audio, 450), detected);
+    assert.ok(state.sampled > 0);
+    assert.deepEqual([state.stopped, state.disconnected, state.closed], [1, 1, 1]);
+  }
+});
+
+test('expired local check releases late permission without measuring', async () => {
+  const { state, stream, audio } = inputFixture(0.1);
+  let resolveMedia;
+  const pending = checkMicrophoneInput(new AbortController().signal,
+    () => new Promise(resolve => { resolveMedia = resolve; }), audio, 450, 5);
+  await assert.rejects(pending, /Microphone permission was not confirmed/);
+  resolveMedia(stream);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(state, { sampled: 0, stopped: 1, disconnected: 0, closed: 1 });
+});
+
+test('account exit during local mic check releases the live input', async () => {
+  const { state, stream, audio } = inputFixture(0);
+  const controller = new AbortController();
+  const pending = checkMicrophoneInput(controller.signal, async () => stream, audio);
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.deepEqual([state.stopped, state.disconnected, state.closed], [1, 1, 1]);
 });
 
 test('account exit after first side effect prevents the next consent or dispatch stage', async () => {
