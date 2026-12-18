@@ -6,9 +6,14 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "keep_vars": true,
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true }
+  },
   "vars": {
     "APP_ORIGIN": "https://assurely.shubair.in",
-    "BACKEND_URL": "https://assurely-production.up.railway.app"
+    "BACKEND_URL": "https://assurely-production.up.railway.app",
+    "NEXT_PUBLIC_AUTH_PROVIDER": "clerk"
   },
   "assets": {
     "directory": ".open-next/assets",

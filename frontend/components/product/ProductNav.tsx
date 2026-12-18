@@ -35,6 +35,7 @@ export default function ProductNav() {
             <Link
               key={href}
               href={href}
+              prefetch={false}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-ui-control-sm font-medium transition-colors duration-150 ease-out outline-2 outline-transparent focus-visible:outline-primary-base",

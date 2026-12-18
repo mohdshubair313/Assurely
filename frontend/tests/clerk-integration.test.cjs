@@ -11,7 +11,7 @@ const origin = 'http://localhost:3000';
 
 function load(file, imports, env = {}, globals = {}) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
   } }).outputText;
   const compiledModule = { exports: {} };
   vm.runInNewContext(code, { module: compiledModule, exports: compiledModule.exports, Buffer, URL, Request, Response,
@@ -47,6 +47,46 @@ test('Logged-out and expired SDK sessions cannot access a backend; missing confi
   await assert.rejects(() => session({ configured: false }).accessToken());
   await assert.rejects(() => session({ secret: '' }).accessToken());
   await assert.rejects(() => session({ mode: 'unknown' }).accessToken());
+});
+
+test('Clerk middleware reads production origin and key after module initialization', () => {
+  const env = {};
+  const calls = [];
+  const proxy = load('proxy.ts', {
+    '@clerk/nextjs/server': { clerkMiddleware: options => { calls.push(options); return () => 'authenticated'; } },
+    'next/server': { NextResponse: { next: () => 'next' } },
+    '@/lib/auth-config': { authMode: 'clerk', clerkConfigured: true },
+  }, env).default;
+  assert.equal(proxy({}, {}), 'next');
+  Object.assign(env, { APP_ORIGIN: 'https://assurely.example', CLERK_SECRET_KEY: 'synthetic', NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'synthetic-public' });
+  assert.equal(proxy({}, {}), 'authenticated');
+  assert.deepEqual(Array.from(calls[0].authorizedParties), ['https://assurely.example']);
+  assert.equal(calls[0].secretKey, 'synthetic');
+});
+
+test('Signed-in browser on sign-in renders explicit recovery without mounting redirecting Clerk UI', () => {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  let state = { isLoaded: true, isSignedIn: true };
+  const wrapper = ({ children }) => React.createElement('div', null, children);
+  const authForm = load('components/auth/AuthForm.tsx', {
+    'react/jsx-runtime': require('react/jsx-runtime'),
+    'next/link': { default: ({ children }) => React.createElement('span', null, children) },
+    '@/components/createui/button': { Button: wrapper, ButtonLabel: wrapper },
+    '@/components/createui/inline-alert': { InlineAlert: wrapper, InlineAlertContent: wrapper, InlineAlertDescription: wrapper },
+    './AuthLayout.module.css': { default: {} },
+    '@clerk/nextjs': { useUser: () => state, SignIn: () => React.createElement('div', null, 'Clerk sign-in form'), SignUp: () => React.createElement('div', null, 'Clerk sign-up form'), SignOutButton: wrapper },
+    '@/lib/auth-config': { authMode: 'clerk', clerkConfigured: true },
+  }).default;
+  const render = mode => renderToStaticMarkup(React.createElement(authForm, { mode }));
+  assert.match(render('sign-in'), /Account session recovery/);
+  assert.doesNotMatch(render('sign-in'), /Clerk sign-in form/);
+  assert.doesNotMatch(render('sign-up'), /Clerk sign-up form/);
+  state = { isLoaded: true, isSignedIn: false };
+  assert.match(render('sign-in'), /Clerk sign-in form/);
+  assert.match(render('sign-up'), /Clerk sign-up form/);
+  state = { isLoaded: false };
+  assert.match(render('sign-in'), /Checking account access/);
 });
 
 function gateway(token, fetch) {

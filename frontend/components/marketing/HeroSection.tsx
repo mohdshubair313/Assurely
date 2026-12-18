@@ -18,7 +18,7 @@ export default function HeroSection() {
         <h1 id="hero-title" className={styles.title}>Less guesswork.<br /><em>More peace of mind.</em></h1>
         <p className={styles.description}>Understand the fine print, explore the trade-offs,<br className={styles.desktopBreak} /> and find cover that fits your life.</p>
         <div className={styles.actions}>
-          <Link className={styles.primary} href="/workspace">Find my cover <Glyph name="arrow" size={18} /></Link>
+          <Link className={styles.primary} href="/workspace" prefetch={false}>Find my cover <Glyph name="arrow" size={18} /></Link>
           <Link className={styles.secondary} href="/#policy-decoder">Explore a sample <Glyph name="arrow" size={18} /></Link>
         </div>
         <p className={styles.caption}>Sign in to start a private case. No pressure to buy.</p>

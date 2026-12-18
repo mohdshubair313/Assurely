@@ -12,7 +12,7 @@ const slides = [
     title: "Signed with a smile.",
     detail: "The cover sounds right. The paperwork is signed, while the conditions go unread.",
     mobileDetail: "The conditions go unread.",
-    src: "/images/auth/signing.png",
+    src: "/images/auth/signing.webp",
     caption: "01 / THE SIGNATURE",
     position: "51% 40%",
   },
@@ -21,7 +21,7 @@ const slides = [
     title: "Another premium paid.",
     detail: "A debit notification arrives. Payments continue, and everything feels reassuring.",
     mobileDetail: "A debit. A reassuring notification.",
-    src: "/images/auth/premium-payment.png",
+    src: "/images/auth/premium-payment.webp",
     caption: "02 / THE PAYMENT",
     position: "57% 35%",
   },
@@ -30,7 +30,7 @@ const slides = [
     title: "An exclusion. A surprise.",
     detail: "In this illustrated case, an exclusion blocks the claim. Ask about the conditions before you commit.",
     mobileDetail: "An exclusion blocks the claim.",
-    src: "/images/auth/claim-rejected.png",
+    src: "/images/auth/claim-rejected.webp",
     caption: "03 / THE CLAIM",
     position: "55% 40%",
   },
@@ -125,8 +125,8 @@ export function AuthSlideshow({ className = "" }: { className?: string }) {
               src={slide.src}
               alt=""
               fill
-              sizes="(max-width: 800px) 160vw, (max-width: 1100px) 150vw, 110vw"
-              loading="eager"
+              unoptimized
+              loading={index === 0 ? "eager" : "lazy"}
               className={styles.image}
               style={{ objectPosition: slide.position }}
             />
