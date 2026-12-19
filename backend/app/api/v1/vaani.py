@@ -199,7 +199,11 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                 await websocket.close(code=1009)
                 return
             body = parse_frame(message)
-            if _is_ping_pong(body) or validate_update_only(body, provider_call_id):
+            if _is_ping_pong(body):
+                await check_connection()
+                continue
+            if validate_update_only(body, provider_call_id):
+                logger.info("Vaani BYOL transcript update received")
                 await check_connection()
                 continue
             turn = ByolTurn.model_validate(body)

@@ -655,8 +655,9 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         {!open && micCheck && <p className="mt-3 text-body-sm text-body" role="status">{micCheck}</p>}
         {session && (
           <p className="mt-4 text-body-xs text-placeholder" aria-live="polite">
-            Reserved: <span className="font-numeric">{session.reservedSeconds}</span> seconds · Settled usage:{" "}
+            Session limit: <span className="font-numeric">{session.reservedSeconds}</span> seconds from reservation · Settled usage:{" "}
             <span className="font-numeric">{session.consumedSeconds}</span> seconds.
+            {open && " Audio access ends automatically when the session expires."}
           </p>
         )}
       </section>

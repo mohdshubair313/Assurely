@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
 import re
 import stat
@@ -375,8 +376,33 @@ class RestrictedExceptionHandler(logging.Handler):
         self.prune()
 
 
+_VOICE_TIMING_FORMATS = {
+    "app.api.v1.vaani": "Vaani BYOL turn authorization_ms=%.1f backend_response_ms=%.1f",
+    "app.voice.byol_runtime": "Vaani BYOL evidence turn prepare_ms=%.1f backend_response_ms=%.1f",
+}
+
+
+def _voice_timing(record: logging.LogRecord) -> str | None:
+    template = _VOICE_TIMING_FORMATS.get(record.name)
+    if template is None or record.msg != template:
+        return None
+    args = record.args
+    if not isinstance(args, tuple) or len(args) != 2:
+        return None
+    first, total = args
+    if not isinstance(first, (int, float)) or not isinstance(total, (int, float)):
+        return None
+    if type(first) not in (int, float) or type(total) not in (int, float):
+        return None
+    if not all(0 <= value <= 120000 and math.isfinite(value) for value in (first, total)):
+        return None
+    if first > total:
+        return None
+    return template % (first, total)
+
+
 class PrivacyFilter(logging.Filter):
-    """Never allow original log messages or exception text onto general logs."""
+    """Expose structural diagnostics and validated numeric timing measurements only."""
 
     def __init__(self, sink: RestrictedExceptionHandler) -> None:
         super().__init__()
@@ -415,7 +441,7 @@ class PrivacyFilter(logging.Filter):
             record.msg = f"error_ref={error_ref}"
         else:
             # Existing INFO logs include profiles and queries. Keep only code location.
-            record.msg = (
+            record.msg = _voice_timing(record) or (
                 f"event={_identifier(record.name)}:{_identifier(record.funcName)}:{record.lineno}"
             )
         record.args = ()

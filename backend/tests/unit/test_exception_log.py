@@ -17,11 +17,49 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.core.correlation import correlation_scope, current_turn, database_session_id, node_scope
-from app.core.exception_log import LoggingBoundary, admin_read
+from app.core.exception_log import LoggingBoundary, PrivacyFilter, admin_read
 from app.core.tracing import request_trace, trace_node
 from app.main import create_app
 
 SENTINEL = "FAKE_PROFILE_ZEBRA_93741"
+
+
+@pytest.mark.parametrize(
+    ("name", "template", "args", "expected"),
+    [
+        (
+            "app.api.v1.vaani",
+            "Vaani BYOL turn authorization_ms=%.1f backend_response_ms=%.1f",
+            (210.5, 211.0),
+            "authorization_ms=210.5 backend_response_ms=211.0",
+        ),
+        (
+            "app.voice.byol_runtime",
+            "Vaani BYOL evidence turn prepare_ms=%.1f backend_response_ms=%.1f",
+            (120.0, 310.0),
+            "prepare_ms=120.0 backend_response_ms=310.0",
+        ),
+        (
+            "app.api.v1.vaani",
+            "Vaani BYOL turn authorization_ms=%.1f backend_response_ms=%.1f",
+            (SENTINEL, 211.0),
+            "event=",
+        ),
+        (
+            "app.api.v1.vaani",
+            "Vaani BYOL turn authorization_ms=%.1f backend_response_ms=%.1f",
+            (float("nan"), 211.0),
+            "event=",
+        ),
+        ("app.api.v1.vaani", "Private content %s", (SENTINEL,), "event="),
+    ],
+)
+def test_voice_timing_filter_preserves_only_bounded_metrics(name, template, args, expected):
+    record = logging.LogRecord(name, logging.INFO, __file__, 1, template, args, None, "respond")
+    assert PrivacyFilter(MagicMock()).filter(record)
+    assert expected in record.getMessage()
+    assert SENTINEL not in record.getMessage()
+    assert not record.args
 
 
 @pytest.fixture
