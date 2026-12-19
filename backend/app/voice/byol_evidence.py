@@ -32,8 +32,8 @@ from app.models.db.voice_lifecycle import VoiceManagedOperation
 from app.models.db.voice_provider import VoiceProviderCall
 from app.voice.byol import SAFE_RESPONSE, BindingDeniedError, ByolTurn, eligible
 from app.voice.case_binding import VoiceCaseBindingService, reviewed_caption_packet
-from app.voice.dialogue import DIALOGUE_PHRASES as _DIALOGUE_PHRASES
 from app.voice.dialogue import DIALOGUE_RESPONSES as _DIALOGUE_RESPONSES
+from app.voice.dialogue import operational_intent
 from app.voice.service import OPEN_STATES, request_digest
 
 MAX_ANSWER_CHARS = 12000
@@ -235,20 +235,19 @@ _OPERATIONAL_RESPONSES: dict[str, str] = {
         "verification dates, or help you reach human review."
     ),
     "help": (
-        "I am Sanjay, Assurely's AI insurance guide. Bind an independently reviewed case and "
+        "Bind an independently reviewed case and "
         "enable report speech consent in your workspace, then ask me to read your report or "
         "explain its waiting periods, co-payment, room limits, exclusions, or sources and "
         "verification dates. For private document uploads or human review, use your Assurely "
         "workspace."
     ),
     "human_review": (
-        "I am Sanjay, Assurely's AI insurance guide. I cannot approve policies or decide case "
+        "I cannot approve policies or decide case "
         "reviews. You can request or track an independent human advisor review directly on your "
         "Assurely handoff page without using voice minutes."
     ),
     "closing": (
-        "You are welcome. Remember, I am Sanjay, Assurely's AI insurance guide, not a human "
-        "advisor. Your reviewed sources and verification dates remain in your Assurely workspace, "
+        "You are welcome. Your reviewed sources and verification dates remain in your workspace, "
         "and you can select End whenever you are ready to finish this call."
     ),
 }
@@ -298,9 +297,9 @@ def classify_turn(turn: ByolTurn) -> tuple[str, str | None]:
     for mode, op_phrases in _OPERATIONAL_PHRASES:
         if stripped in op_phrases:
             return "operational", mode
-    for d_intent, d_phrases in _DIALOGUE_PHRASES.items():
-        if stripped in d_phrases:
-            return "operational", f"dialogue:{d_intent}"
+    dialogue_intent = operational_intent(turn)
+    if dialogue_intent:
+        return "operational", f"dialogue:{dialogue_intent}"
     return "unsupported", None
 
 

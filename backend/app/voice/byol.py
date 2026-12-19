@@ -19,8 +19,8 @@ from app.voice.service import OPEN_STATES, VoiceSessionService
 from app.voice.vaani import valid_room
 
 SAFE_RESPONSE = (
-    "I am Sanjay, Assurely's AI insurance guide. This development session cannot verify "
-    "insurance information. Please use Assurely's evidence-based text journey for policy questions."
+    "I can help you find the information in Assurely. For a policy-specific answer, "
+    "ask in your workspace with your policy documents. Would you like help finding that area?"
 )
 
 

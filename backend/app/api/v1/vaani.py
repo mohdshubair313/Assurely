@@ -5,6 +5,7 @@ import hmac
 import logging
 import re
 import uuid
+from time import perf_counter
 
 import anyio
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -204,7 +205,9 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
             turn = ByolTurn.model_validate(body)
             if turn.interaction_type != "response_required" or turn.call_id != provider_call_id:
                 raise BindingDeniedError()
+            started_at = perf_counter()
             await check_connection(turn.response_id)
+            authorized_at = perf_counter()
             # Only fixed navigation help is allowed here. No model/case tools,
             # policy claims, transcript retention or echoing vendor overrides.
             await send_frame(
@@ -216,6 +219,11 @@ async def byol_socket(websocket: WebSocket, provider_call_id: str) -> None:
                 }
             )
             turns_sent += 1
+            logger.info(
+                "Vaani BYOL turn authorization_ms=%.1f backend_response_ms=%.1f",
+                (authorized_at - started_at) * 1000,
+                (perf_counter() - started_at) * 1000,
+            )
     except WebSocketDisconnect:
         pass
     except HTTPException as exc:

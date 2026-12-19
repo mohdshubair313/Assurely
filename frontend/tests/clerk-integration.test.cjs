@@ -15,7 +15,7 @@ function load(file, imports, env = {}, globals = {}) {
   } }).outputText;
   const compiledModule = { exports: {} };
   vm.runInNewContext(code, { module: compiledModule, exports: compiledModule.exports, Buffer, URL, Request, Response,
-    AbortSignal, setTimeout, clearTimeout, process: { env }, ...globals,
+    AbortController, AbortSignal, setTimeout, clearTimeout, process: { env }, ...globals,
     require(name) { if (!(name in imports)) throw new Error('Unexpected import ' + name); return imports[name]; },
   }, { filename: file });
   return compiledModule.exports;
@@ -193,4 +193,22 @@ test('voice BFF preserves empty end retries and validates optional operation key
     assert.equal((await api.POST(write(path,body),context(path))).status,422);
   }
   assert.equal(calls.length,2);
+});
+
+test('voice gateway forwards cancellation through its own fetch signal without retrying', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const api = gateway('synthetic-session-token', async (url, init) => {
+    calls++;
+    assert.equal(url.pathname, '/v1/voice/development/availability');
+    assert.ok(init.signal instanceof AbortSignal);
+    return new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      controller.abort();
+    });
+  });
+  const path = 'voice/development/availability';
+  const response = await api.GET(new Request(origin + '/api/backend/' + path, { signal: controller.signal }), context(path));
+  assert.equal(response.status, 503);
+  assert.equal(calls, 1);
 });

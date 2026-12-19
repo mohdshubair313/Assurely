@@ -8,6 +8,9 @@ export function createLiveKitRoom(audioContainer: HTMLElement): MediaRoom {
   const room = new Room({
     adaptiveStream: false,
     dynacast: false,
+    // Vaani's deployed server returned 404 for LiveKit's v1 RTC path.
+    // Use its supported legacy dual-peer-connection signaling directly.
+    singlePeerConnection: false,
     reconnectPolicy: { nextRetryDelayInMs: ({ retryCount }) => retryCount < 4 ? Math.min(1000 * 2 ** retryCount, 8000) : null },
   });
   const audioElements = new Set<HTMLMediaElement>();
@@ -40,7 +43,9 @@ export function createLiveKitRoom(audioContainer: HTMLElement): MediaRoom {
       if (enabled) {
         const track = publication?.audioTrack?.mediaStreamTrack;
         if (!publication || !track || track.readyState !== "live" || !track.enabled || publication.isMuted || publication.isUpstreamPaused) {
-          throw new Error("A live microphone publication is unavailable.");
+          const error = new Error("A live microphone publication is unavailable.");
+          error.name = "MicrophonePublicationError";
+          throw error;
         }
       }
     },

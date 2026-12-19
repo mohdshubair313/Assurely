@@ -167,11 +167,19 @@ test("microphone enable completing after revocation is muted again", async () =>
   await f.controller.revokeConsent(); resolve(); await pending;
   assert.equal(f.controller.getSnapshot().microphone, false); assert.equal(f.state.mic.at(-1), false); assert.equal(f.state.disconnects, 1);
 });
-test("permission failure is safe and never reflects provider credentials/errors", async () => {
+test("recoverable local permission failure leaves a confirmed-muted call available to retry", async () => {
   const f = fixture(); f.room.microphone = async enabled => { if (enabled) throw new Error("secret raw provider detail"); };
   await f.controller.connect(connection, consent); await f.controller.setMicrophone(true);
-  assert.equal(f.controller.getSnapshot().state, "blocked"); assert.equal(f.state.disconnects, 1);
+  assert.equal(f.controller.getSnapshot().state, "connected"); assert.equal(f.state.disconnects, 0);
+  assert.equal(f.controller.getSnapshot().microphone, false);
   assert.doesNotMatch(JSON.stringify(f.controller.getSnapshot()), /secret raw|scoped-room-token/);
+  await f.controller.disconnect();
+});
+test("unconfirmed microphone mute fails closed and disconnects", async () => {
+  const f = fixture(); f.room.microphone = async () => { throw new Error("microphone state unknown"); };
+  await f.controller.connect(connection, consent); await f.controller.setMicrophone(true);
+  assert.equal(f.controller.getSnapshot().state, "blocked"); assert.equal(f.state.disconnects, 1);
+  assert.equal(f.controller.getSnapshot().microphone, false);
 });
 test("SDK disconnected event cleans resources; quality and autoplay are bounded safe states", async () => {
   const f = fixture(); await f.controller.connect(connection, consent);

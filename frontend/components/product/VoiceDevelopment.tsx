@@ -269,7 +269,9 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
         const current = controller.getSnapshot();
         if (current.state === "blocked") {
           setRefreshRequired(true);
-          setNotice("Microphone could not start. Check the input device and refresh this session.");
+          setNotice(current.message);
+        } else if (startWithMicrophone && !current.microphone) {
+          setNotice(current.message);
         } else {
           setNotice("You can reconnect to this session or request an end while it is open.");
         }

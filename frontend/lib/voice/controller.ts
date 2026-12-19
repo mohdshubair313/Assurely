@@ -40,8 +40,25 @@ function hasConsent(consent: VoiceConsent): boolean {
 function bounded<T>(operation: Promise<T>, milliseconds = 8000): Promise<T> {
   let timeout: ReturnType<typeof setTimeout>;
   return Promise.race([operation, new Promise<never>((_, reject) => {
-    timeout = setTimeout(() => reject(new Error("Operation timed out.")), milliseconds);
+    timeout = setTimeout(() => {
+      const error = new Error("Operation timed out.");
+      error.name = "TimeoutError";
+      reject(error);
+    }, milliseconds);
   })]).finally(() => clearTimeout(timeout));
+}
+
+function microphoneFailure(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  switch (name) {
+    case "NotAllowedError": return "Chrome denied microphone access. Allow the site microphone and try again.";
+    case "NotFoundError": return "Chrome found no microphone. Select an input device and try again.";
+    case "NotReadableError": return "Chrome could not open your microphone. Check the selected device and other audio apps.";
+    case "TimeoutError": return "Microphone publishing timed out. Enable it again if the call is still open.";
+    case "PublishTrackError": return "The voice server did not accept the microphone track. Try enabling it again.";
+    case "MicrophonePublicationError": return "The microphone track was not confirmed live. Try enabling it again.";
+    default: return "Microphone capture or publishing failed. Check the device and try enabling it again.";
+  }
 }
 export class VoiceMediaController {
   private transportConnected = false;
@@ -131,17 +148,39 @@ export class VoiceMediaController {
     this.microphoneBusy = true;
     const room = this.room; const generation = this.generation;
     const transportRevision = this.transportRevision;
+    let authorizationConfirmed = !enabled;
     try {
       if (enabled && !await this.authorized(this.connection)) throw new Error("Consent unavailable.");
+      authorizationConfirmed = true;
       if (generation !== this.generation || transportRevision !== this.transportRevision || !this.transportConnected) return;
       await bounded(room.microphone(enabled).then(async () => {
         if (generation !== this.generation || transportRevision !== this.transportRevision || !this.transportConnected) await room.microphone(false).catch(() => {});
-      }));
+      }), enabled ? 18000 : 8000);
       if (generation !== this.generation || transportRevision !== this.transportRevision || !this.transportConnected) { await room.microphone(false).catch(() => {}); return; }
       this.update({ microphone: enabled, microphoneActivity: false, message: enabled ? "Microphone is live in this call." : "Microphone is muted." });
-    } catch {
+    } catch (error) {
       if (generation === this.generation && transportRevision === this.transportRevision) {
-        await this.detach("blocked", "Microphone permission or authorization failed. Browser audio disconnected.");
+        if (!enabled || !authorizationConfirmed) {
+          await this.detach("blocked", "Microphone authorization or mute could not be confirmed. Browser audio disconnected.");
+          return;
+        }
+        if (error instanceof Error && error.name === "TimeoutError") {
+          await this.detach("blocked", "Microphone publishing timed out. Refresh to confirm the call status before reconnecting.");
+          return;
+        }
+        // A failed local capture must not disconnect an otherwise authorized
+        // call if mute can be confirmed. Fence any late publication first.
+        const recoveryRevision = ++this.transportRevision;
+        try {
+          await bounded(room.microphone(false), 3000);
+          if (generation === this.generation && recoveryRevision === this.transportRevision && this.transportConnected) {
+            this.update({ microphone: false, microphoneActivity: false, message: microphoneFailure(error) });
+          }
+        } catch {
+          if (generation === this.generation && recoveryRevision === this.transportRevision) {
+            await this.detach("blocked", "Microphone state could not be confirmed. Browser audio disconnected.");
+          }
+        }
       }
     } finally { this.microphoneBusy = false; }
   }

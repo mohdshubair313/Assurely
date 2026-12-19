@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Any, NoReturn
 
 from fastapi import WebSocket
@@ -27,6 +29,7 @@ SEND_TIMEOUT = 1.0
 CANCEL_TIMEOUT = 0.3
 MAX_FRAMES_PER_MINUTE = 120
 MAX_TURNS_PER_MINUTE = 30
+logger = logging.getLogger(__name__)
 
 
 def parse_frame(raw: str) -> Any:
@@ -100,12 +103,14 @@ async def run_evidence_dialogue(
     send_lock = asyncio.Lock()
 
     async def respond(turn: ByolTurn, expected: int) -> None:
+        started_at = perf_counter()
         ticket = await asyncio.wait_for(
             service.begin(room, connection_id, turn), timeout=DB_TIMEOUT
         )
         if ticket is None or expected != generation:
             return
         prepared = await asyncio.wait_for(service.prepare(ticket, turn), timeout=DB_TIMEOUT)
+        prepared_at = perf_counter()
         if expected != generation:
             return
         async with send_lock:
@@ -119,6 +124,11 @@ async def run_evidence_dialogue(
             if expected != generation or authorized.expires_at <= datetime.now(UTC):
                 return
             await asyncio.wait_for(websocket.send_json(authorized.frame), timeout=SEND_TIMEOUT)
+            logger.info(
+                "Vaani BYOL evidence turn prepare_ms=%.1f backend_response_ms=%.1f",
+                (prepared_at - started_at) * 1000,
+                (perf_counter() - started_at) * 1000,
+            )
         if expected == generation:
             await asyncio.wait_for(service.complete(ticket), timeout=DB_TIMEOUT)
 

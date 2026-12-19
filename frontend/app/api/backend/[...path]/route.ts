@@ -110,6 +110,24 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
   if (!routes.some(([method, pattern]) => method === request.method && pattern.test(path))) {
     return empty(404);
   }
+  let stage = "request";
+  let stopTimeout: (() => void) | undefined;
+  function upstreamSignal(timeoutMs: number) {
+    stopTimeout?.();
+    // Next.js can supply a Node AbortSignal while the Worker fetch uses a
+    // workerd AbortSignal. Bridge cancellation through the native controller.
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const source = request.signal;
+    if (source?.aborted) cancel();
+    else source?.addEventListener("abort", cancel, { once: true });
+    const timer = setTimeout(cancel, timeoutMs);
+    stopTimeout = () => {
+      clearTimeout(timer);
+      source?.removeEventListener("abort", cancel);
+    };
+    return controller.signal;
+  }
   try {
     const writes = request.method !== "GET";
     if (writes && (!sameOrigin(request) ||
@@ -123,6 +141,7 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       try { body = JSON.stringify(/\/human-review$/.test(path) ? humanReviewJSONCommand(body ?? "") : /\/case-binding$/.test(path) ? bindCaseJSONCommand(body ?? "") : command(path, JSON.parse(body ?? ""))); }
       catch { return NextResponse.json({ detail: "Check the entered details." }, { status: 422, headers: { "Cache-Control": "no-store" } }); }
     }
+    stage = "backend_configuration";
     const base = new URL(process.env.BACKEND_URL ?? "http://127.0.0.1:8000");
     if (!["http:", "https:"].includes(base.protocol) || base.username || base.password ||
         base.pathname !== "/" || base.search || base.hash) throw new Error("Backend unavailable");
@@ -130,7 +149,9 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         !(base.hostname === "api" && process.env.BACKEND_PRIVATE_NETWORK === "1")) {
       throw new Error("Backend unavailable");
     }
+    stage = "session_verification";
     const token = await accessToken();
+    stage = "gateway_configuration";
     const gatewayKey = process.env.BACKEND_GATEWAY_TOKEN ?? "";
     if (process.env.NODE_ENV === "production" && gatewayKey.length < 32) {
       throw new Error("Backend unavailable");
@@ -139,8 +160,9 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       { detail: "Sign in to access this case." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     let upstreamPath = path;
     if (path === "consent" || path === "profile-memory") {
+      stage = "identity_request";
       const identity = await fetch(new URL("/v1/me", base), {
-        cache: "no-store", redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]),
+        cache: "no-store", redirect: "error", signal: upstreamSignal(10_000),
         headers: { Authorization: `Bearer ${token}`, ...(gatewayKey ? { "X-Assurely-Gateway-Key": gatewayKey } : {}) },
       });
       if (!identity.ok) { await identity.body?.cancel(); return empty([401, 403].includes(identity.status) ? identity.status : 503); }
@@ -148,9 +170,12 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       if (path === "consent") body = JSON.stringify({ ...JSON.parse(body!), user_id: owner });
       else { upstreamPath = `profile-memory/${owner}`; body = undefined; }
     }
+    stage = "upstream_cancellation";
+    const signal = upstreamSignal(120_000);
+    stage = "upstream_request";
     const upstream = await fetch(new URL(`/v1/${upstreamPath}`, base), {
       method: request.method, body, cache: "no-store", redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]), headers: {
+      signal, headers: {
         "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(gatewayKey ? { "X-Assurely-Gateway-Key": gatewayKey } : {}),
       },
@@ -162,16 +187,32 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         "Cache-Control": "no-store", ...(upstream.status === 429 && upstream.headers.has("retry-after") && Number.isFinite(retry) && retry >= 0 ? { "Retry-After": String(Math.min(Math.ceil(retry), 3600)) } : {}),
       } });
     }
+    stage = "upstream_response";
     const data = await limitedText(upstream, 2_000_000);
     if (upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new Error("Invalid service response");
     try { object(JSON.parse(data)); } catch { throw new Error("Invalid service response"); }
     return new Response(data, { status: upstream.status, headers: {
       "Content-Type": "application/json", "Cache-Control": "no-store",
     } });
-  } catch {
+  } catch (error) {
+    // Log only a fixed stage and error category. Never log tokens, request bodies,
+    // URLs containing case identifiers or raw provider error messages.
+    const category = error instanceof Error ? error.name : "UnknownError";
+    const message = error instanceof Error ? error.message : "";
+    const reason = /abortsignal|abort signal|signal/i.test(message) ? "signal" :
+      /cache/i.test(message) ? "cache" : /fetch|network/i.test(message) ? "transport" : "other";
+    const cause = error instanceof Error ? error.cause : undefined;
+    const code = cause && typeof cause === "object" && "code" in cause &&
+      typeof cause.code === "string" && /^[A-Z0-9_]{1,60}$/.test(cause.code) ? cause.code : undefined;
+    const detail = /fetch failed/i.test(message) ? "fetch_failed" :
+      /could not resolve|dns|getaddrinfo|enotfound/i.test(message) ? "dns" :
+      /connection refused|connect timeout|connection reset/i.test(message) ? "connection" :
+      /certificate|tls|ssl/i.test(message) ? "tls" :
+      /unsupported|not implemented/i.test(message) ? "unsupported" : "other";
+    console.warn("Assurely backend gateway unavailable", { stage, error: category, reason, detail, code });
     return NextResponse.json({ detail: "The service is unavailable. Please refresh the case status before retrying." },
       { status: 503, headers: { "Cache-Control": "no-store" } });
-  }
+  } finally { stopTimeout?.(); }
 }
 
 export { handle as GET, handle as POST, handle as DELETE };
