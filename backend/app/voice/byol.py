@@ -15,12 +15,13 @@ from app.models.db.auth_identity import AuthIdentity
 from app.models.db.consent_record import ConsentRecord
 from app.models.db.voice import VoiceSession
 from app.models.db.voice_provider import VoiceProviderCall, VoiceProviderEvent
+from app.voice.dialogue import WORKSPACE_HELP_OFFER
 from app.voice.service import OPEN_STATES, VoiceSessionService
 from app.voice.vaani import valid_room
 
 SAFE_RESPONSE = (
-    "I can help you find the information in Assurely. For a policy-specific answer, "
-    "ask in your workspace with your policy documents. Would you like help finding that area?"
+    "For policy-specific answers, use your workspace with your policy documents. "
+    + WORKSPACE_HELP_OFFER
 )
 
 

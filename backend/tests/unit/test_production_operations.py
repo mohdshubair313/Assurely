@@ -61,6 +61,23 @@ async def test_dependency_exception_is_sanitized():
         assert not await dependencies_ready()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recover", [True, False])
+async def test_readiness_retries_one_transient_redis_ping_only(recover):
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    db = AsyncMock()
+    db.__aenter__.return_value = db
+    db.scalar.return_value = "018_customer_policies"
+    redis = AsyncMock()
+    redis.ping.side_effect = [RedisConnectionError(), True if recover else RedisConnectionError()]
+    with patch("app.ops.readiness.AsyncSessionLocal", return_value=db), patch(
+        "app.ops.readiness.get_redis_client", AsyncMock(return_value=redis),
+    ):
+        assert await dependencies_ready() is recover
+    assert redis.ping.await_count == 2
+
+
 @pytest.mark.parametrize("diagnostics,runtime,dependencies,code", [
     (True, True, True, 200), (False, True, True, 503),
     (True, False, True, 503), (True, True, False, 503),

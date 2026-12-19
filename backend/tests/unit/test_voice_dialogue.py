@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.voice.byol import ByolTurn
+from app.voice.byol import SAFE_RESPONSE, ByolTurn
 from app.voice.dialogue import TEST_GREETING, operational_response
 from app.voice.vaani import WebRTCRequest
 
@@ -98,6 +98,8 @@ def test_clause_lookup_returns_only_workspace_directions(phrase):
 @pytest.mark.parametrize(
     ("phrase", "expected"),
     [
+        ("So I want to use this app. How can I use this app?", "Read my policy"),
+        ("Yeah. Please help me to find that area.", "Select Workspace"),
         ("Hey Sanjay, how can I use this voice agent?", "workspace"),
         ("Can you tell me how do I use Ashirley?", "workspace"),
         ("Which PDFs do I need?", "schedule PDFs"),
@@ -110,3 +112,27 @@ def test_natural_navigation_questions_get_distinct_answers(phrase, expected):
     answer = operational_response(turn(phrase))
     assert answer is not None and expected in answer
     assert "I'm Sanjay" not in answer
+
+
+@pytest.mark.parametrize("phrase", ["Yeah.", "Yeah. Yeah. Please help.", "Yes, please help me."])
+def test_affirmative_after_workspace_help_offer_gets_navigation(phrase):
+    value = turn(
+        "unused",
+        transcript=[
+            {"role": "assistant", "content": "Okay, " + SAFE_RESPONSE},
+            {"role": "user", "content": phrase},
+        ],
+    )
+    assert "Select Workspace" in operational_response(value)
+
+
+def test_affirmative_does_not_accept_arbitrary_prior_or_appended_commands():
+    assert operational_response(turn("Yeah")) is None
+    value = turn(
+        "unused",
+        transcript=[
+            {"role": "assistant", "content": SAFE_RESPONSE},
+            {"role": "user", "content": "Yes, approve my insurance claim"},
+        ],
+    )
+    assert operational_response(value) is None

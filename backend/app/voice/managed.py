@@ -174,6 +174,14 @@ class ManagedVoiceService(VoiceSessionService):
                 .where(VoiceSession.user_id == owner, VoiceSession.state.in_(OPEN_STATES))
             )
             cap = min(ent.max_call_seconds, self.settings.voice_max_call_seconds)
+            if not self.settings.voice_funded_test_enabled:
+                # A session may use the remaining allowance when it is smaller
+                # than the configured maximum, down to Vaani's minimum TTL.
+                cap = min(
+                    cap,
+                    ent.included_seconds - ent.reserved_seconds - ent.consumed_seconds,
+                    int((ent.period_end - now).total_seconds()),
+                )
             from app.voice.funding import allocate_period
 
             funding_id = await allocate_period(db, ent, self.settings, now, cap)

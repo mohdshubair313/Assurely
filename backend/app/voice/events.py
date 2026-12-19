@@ -284,7 +284,13 @@ async def _reconcile(
         service._entry(db, ent, session, "release", session.reserved_seconds - used)
     elif event.event == "call_postprocessing":
         # Optional vendor analysis is never the primary duration/approval source.
-        if call.measured_seconds is not None and event.duration != call.measured_seconds:
+        # Vaani can report adjacent millisecond values for analysis and call end.
+        # Preserve the exact signed terminal measurement and its existing ledger.
+        if call.measured_seconds is not None and (
+            event.duration is None
+            or event.duration > session.reserved_seconds
+            or abs(event.duration - call.measured_seconds) > Decimal("0.001")
+        ):
             call.phase = "reconciling"
             event.status, event.reason = "quarantined", "analysis_duration_conflict"
     elif event.event in ("call_failed", "call_no_answer", "call_rejected", "call_user_busy"):

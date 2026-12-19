@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="Isolated policy-review Postgres
 def configured(database, monkeypatch):
     _, factory, _ = database
     settings = SimpleNamespace(environment="production", auth_issuer=ACTOR.issuer,
-                               database_url=URL)
+                               database_url=URL, checkpoint_pool_size=2)
     monkeypatch.setattr(turn_recovery, "get_settings", lambda: settings)
     monkeypatch.setattr(turn_recovery, "AsyncSessionLocal", factory)
     monkeypatch.setattr(runtime, "get_settings", lambda: settings)
@@ -253,6 +253,7 @@ async def test_signed_message_continues_from_durable_state_after_runtime_recreat
     factory = configured
     app, _, key, settings = setup.__wrapped__(monkeypatch)
     settings.auth_issuer, settings.environment = ACTOR.issuer, "production"
+    settings.auth_provider = "legacy_oidc"
     app.include_router(message.router, prefix="/v1")
     monkeypatch.setattr(message, "get_settings", lambda: settings)
     monkeypatch.setattr(message, "AsyncSessionLocal", factory)

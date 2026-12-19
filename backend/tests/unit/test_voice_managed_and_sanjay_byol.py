@@ -354,6 +354,36 @@ _PT_NOW = datetime(2026, 12, 8, 12, 0, 0, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("duration", "expected"),
+    [("84.970", "processed"), ("84.971", "processed"), ("84.972", "processed"),
+     ("84.969", "quarantined"), (None, "quarantined")],
+)
+async def test_analysis_millisecond_rounding_preserves_terminal_settlement(duration, expected):
+    owner = uuid.uuid4()
+    svc, state = _fake_db_service(_settings(owner), owner, provider=object())
+    state.session.created_at = _PT_NOW - timedelta(seconds=100)
+    state.session.state = "ended"
+    state.session.consumed_seconds = 85
+    state.ent.reserved_seconds = 0
+    state.ent.consumed_seconds = 85
+    state.call = VoiceProviderCall(
+        session_id=state.session.id, room="synthetic_room", agent_id=AGENT,
+        synthetic=True, phase="ended", measured_seconds=Decimal("84.971"),
+    )
+    event = VoiceProviderEvent(
+        event="call_postprocessing", event_at=_PT_NOW,
+        duration=Decimal(duration) if duration is not None else None,
+    )
+    await _reconcile(AsyncMock(), svc, state.ent, state.session, state.call, event)
+    assert event.status == expected
+    assert state.call.phase == ("ended" if expected == "processed" else "reconciling")
+    assert state.call.measured_seconds == Decimal("84.971")
+    assert state.ent.consumed_seconds == 85 and state.ent.reserved_seconds == 0
+    assert state.session.consumed_seconds == 85 and state.ledger == []
+
+
+@pytest.mark.asyncio
 async def test_expired_awaiting_usage_settles_bounded_by_termination_confirmation():
     owner = uuid.uuid4()
     settings = _settings(owner)

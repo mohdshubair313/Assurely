@@ -893,7 +893,10 @@ def test_voice_database_integrity_and_immutable_ledger(context):
 def _child_env(owner, key):
     # Synthetic DB credentials only; no inherited Clerk/Vaani/LLM credentials or dotenv reads.
     return {
-        **{k: v for k, v in os.environ.items() if k in {"PATH", "SystemRoot", "TEMP", "TMP"}},
+        **{
+            k: v for k, v in os.environ.items()
+            if k.upper() in {"PATH", "SYSTEMROOT", "TEMP", "TMP"}
+        },
         "DATABASE_URL": make_url(URL)
         .set(drivername="postgresql+asyncpg")
         .render_as_string(hide_password=False),
@@ -1440,6 +1443,38 @@ def test_vaani_reordered_events_do_not_reactivate_or_double_charge(context):
             )
             == 1
         )
+    _assert_voice_balance(engine, owner)
+
+
+def test_vaani_analysis_rounding_keeps_signed_end_and_single_settlement(context):
+    from decimal import Decimal
+
+    from app.voice.events import process_events
+
+    engine, factory, settings, _, _ = context
+    owner, _, session, room = _vaani_call(context, "user_vaanirounding123")
+    assert _event(context, room, "call_ended", duration=84.971).status_code == 200
+    asyncio.run(process_events(factory, settings))
+    assert _event(context, room, "call_postprocessing", duration=84.970).status_code == 200
+    asyncio.run(process_events(factory, settings))
+    with engine.connect() as db:
+        assert db.execute(
+            text("SELECT phase, measured_seconds FROM voice_provider_calls WHERE room=:room"),
+            {"room": room},
+        ).one() == ("ended", Decimal("84.971"))
+        assert db.execute(
+            text("SELECT status, reason FROM voice_provider_events "
+                 "WHERE room=:room AND event='call_postprocessing'"), {"room": room},
+        ).one() == ("processed", None)
+        assert db.execute(
+            text("SELECT consumed_seconds FROM voice_sessions WHERE id=:id"),
+            {"id": uuid.UUID(session["session_id"])},
+        ).scalar_one() == 85
+        assert db.execute(
+            text("SELECT count(*) FROM voice_usage_ledger "
+                 "WHERE session_id=:id AND entry_type='settlement'"),
+            {"id": uuid.UUID(session["session_id"])},
+        ).scalar_one() == 1
     _assert_voice_balance(engine, owner)
 
 

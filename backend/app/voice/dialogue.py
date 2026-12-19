@@ -1,7 +1,8 @@
 """Deterministic navigation help, never policy advice or authorization.
 
-Only the final customer utterance selects a fixed operational response. No
-transcript, vendor override, policy number or sensitive detail is echoed/stored.
+The final customer utterance selects a fixed operational response. A prior
+assistant help offer can resolve a short affirmative into workspace directions.
+No transcript, vendor override, policy number or sensitive detail is echoed/stored.
 Actual insurance answers still require the independently guarded evidence path.
 """
 
@@ -19,6 +20,8 @@ TEST_GREETING = (
     "This voice session is in testing. I can guide you through Assurely. What would you like to do?"
 )
 
+WORKSPACE_HELP_OFFER = "Would you like help finding that area?"
+
 _RESPONSES = {
     "greeting": (
         "Hello! I'm Sanjay, Assurely's AI insurance guide. "
@@ -29,8 +32,12 @@ _RESPONSES = {
         "This voice session is in testing, so I cannot verify policy answers here yet."
     ),
     "capabilities": (
-        "Ask me how to upload a policy, find a clause, compare your options, or request human "
-        "review. For your own policy details, use the workspace with your documents."
+        "Open your workspace and choose Read my policy, Ask a question, or Guided intake. "
+        "For your own policy, upload the documents first."
+    ),
+    "workspace_navigation": (
+        "Select Workspace in the navigation menu. Choose Read my policy to add documents, "
+        "or Ask a question to type your query."
     ),
     "upload": (
         "In your workspace, open the private policy area, add a label and review consent. "
@@ -105,6 +112,15 @@ _PHRASES = {
         "how do i ask a question",
         "where is the text chat",
     },
+    "workspace_navigation": {
+        "where is the workspace",
+        "how do i open the workspace",
+        "how can i find that area",
+        "help me find that area",
+        "help me to find that area",
+        "where is that area",
+        "show me where to go",
+    },
     "thanks": {"thanks", "thank you", "thanks sanjay", "thank you sanjay", "shukriya"},
     "goodbye": {"bye", "goodbye", "bye sanjay", "end the call", "end this call"},
     "audio": {"can you hear me", "am i audible", "hello can you hear me"},
@@ -130,6 +146,17 @@ _CLAUSE = re.compile(r"\b(?:clause|clauses)\b")
 _FIND_CLAUSE = re.compile(r"\b(?:find|check|locate|where|missing)\b")
 
 
+def _offered_workspace_help(turn: ByolTurn) -> bool:
+    # A provider-supplied assistant message is only dialogue context for a fixed
+    # navigation response. It cannot authorize policy access or any tool action.
+    for message in reversed(turn.transcript[:-1]):
+        if message.role == "assistant":
+            return message.content.strip().casefold().endswith(WORKSPACE_HELP_OFFER.casefold())
+        if message.role != "user":
+            return False
+    return False
+
+
 def operational_intent(turn: ByolTurn) -> str | None:
     if not turn.transcript or turn.transcript[-1].role != "user":
         return None
@@ -141,6 +168,20 @@ def operational_intent(turn: ByolTurn) -> str | None:
     for intent, phrases in _PHRASES.items():
         if value in phrases:
             return intent
+    if _offered_workspace_help(turn) and re.fullmatch(
+        r"(?:yes|yeah|sure|okay|ok)(?:[,.! ]+(?:yes|yeah|sure|okay|ok))*"
+        r"(?:[,.! ]+(?:please )?help(?: me)?)?",
+        value,
+    ):
+        return "workspace_navigation"
+    # Recognize a spoken affirmation and a single explicit navigation request.
+    value = re.sub(r"^(?:(?:so|yes|yeah|okay|ok)[,.! ]+)+", "", value)
+    value = re.sub(
+        r"^i (?:want|would like) to (?:use|start using) "
+        r"(?:assurely|ashirley|this (?:app|platform|voice agent))[.!?] +",
+        "",
+        value,
+    )
     value = re.sub(r"^(?:(?:hi|hello|hey)(?: sanjay)?[, ]+|(?:please|sanjay,?) +)", "", value)
     value = re.sub(r"(?:,? please|,? sanjay)$", "", value)
     for intent, phrases in _PHRASES.items():

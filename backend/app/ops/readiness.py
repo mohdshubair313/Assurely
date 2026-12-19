@@ -31,7 +31,18 @@ async def dependencies_ready() -> bool:
 
             return (await quota_request(env, "readiness", "health"))["ready"] is True
         redis = await get_redis_client()
-        return redis is not None and bool(await redis.ping())
+        if redis is None:
+            return False
+        from redis.exceptions import ConnectionError as RedisConnectionError
+        from redis.exceptions import TimeoutError as RedisTimeoutError
+
+        try:
+            return bool(await redis.ping())
+        except (RedisConnectionError, RedisTimeoutError):
+            # A stale pooled connection can fail once after inactivity. PING is
+            # idempotent and the enclosing five-second deadline still applies.
+            # Other Redis operations (including rate-limit writes) are unchanged.
+            return bool(await redis.ping())
 
     try:
         async with asyncio.timeout(5):

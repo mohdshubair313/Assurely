@@ -211,6 +211,42 @@ def test_connect_retry_same_session_and_terminal_event_settles_once(setup):
         assert sorted(entries) == [("release", 107), ("reservation", 120), ("settlement", 13)]
 
 
+@pytest.mark.parametrize(("used", "remaining"), [(85, 215), (240, 60), (241, 59)])
+def test_managed_session_uses_remaining_allowance_up_to_call_limit(setup, used, remaining):
+    engine, factory, settings, owner, provider, service = setup
+    settings.voice_test_allowance_minutes = 5
+    settings.voice_max_call_seconds = 300
+
+    async def run():
+        first = await connected(setup)
+        assert first.reserved_seconds == 300
+        raw = json.dumps({
+            "event": "call_ended", "timestamp": datetime.now(UTC).isoformat(),
+            "data": {"room_name": provider.room, "call_duration": used},
+        }).encode()
+        sig = hmac.new(
+            settings.vaani_webhook_secret.get_secret_value().encode(), raw, hashlib.sha256
+        ).hexdigest()
+        await receive_event(factory, settings, raw, sig)
+        await process_events(factory, settings)
+        if remaining < 60:
+            with pytest.raises(HTTPException) as exhausted:
+                await service.reserve(owner, uuid.uuid4())
+            assert exhausted.value.status_code == 402
+        else:
+            key = uuid.uuid4()
+            second, created = await service.reserve(owner, key)
+            assert created and second.reserved_seconds == remaining
+            retry, created = await service.reserve(owner, key)
+            assert not created and retry.id == second.id
+
+    asyncio.run(run())
+    with engine.connect() as db:
+        ent = db.execute(select(VoiceEntitlement).where(VoiceEntitlement.user_id == owner)).one()
+        assert ent.consumed_seconds == used
+        assert ent.reserved_seconds == (remaining if remaining >= 60 else 0)
+
+
 @pytest.mark.parametrize("failure", ["create", "connect"])
 def test_uncertain_start_is_durable_and_never_redispatched(setup, failure):
     engine, _, _, owner, provider, service = setup
