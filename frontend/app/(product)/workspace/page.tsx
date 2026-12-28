@@ -1,26 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { WordPill } from "@/components/ui/EditorialText";
 import {
   RiAddLine,
-  RiArrowDownSLine,
-  RiArrowRightLine,
-  RiChat3Line,
-  RiCheckLine,
   RiFileCopyLine,
-  RiFileTextLine,
-  RiFileUploadLine,
-  RiFolderOpenLine,
   RiHistoryLine,
-  RiRefreshLine,
   RiSendPlane2Line,
-  RiShieldCheckLine,
   RiEqualizerLine,
-  RiSparklingLine,
-  RiVoiceprintLine,
 } from "@create-ui/assets/icons";
+import {
+  ArrowRightIcon,
+  ChatIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  FileClauseIcon,
+  FolderIcon,
+  RefreshIcon,
+  ShieldCheckIcon,
+  SparkBeaconIcon,
+  UploadIcon,
+  VoiceWaveIcon,
+} from "@/components/brand/AssurelyIcons";
+import AssurelyMark from "@/components/brand/AssurelyMark";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/createui/accordion";
 import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
@@ -34,6 +38,7 @@ import { StatusBadge } from "@/components/createui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/createui/tabs";
 import {
   getConsents,
+  ApiError,
   postMessage,
   reportStatus,
   readSession,
@@ -45,10 +50,16 @@ import {
 } from "@/lib/api-client";
 import { scenario, UUID } from "@/lib/api-contracts";
 import {
+  CASE_CHANGE_EVENT,
+  announceWorkspaceCaseChange,
   formatCaseReference,
+  normalizeCaseId,
   parseWorkspaceCaseInput,
+  readStoredWorkspaceCaseId,
   resolveInitialWorkspaceCase,
+  resolveWorkspaceHashNavigation,
   type WorkspaceMode,
+  type InitialWorkspaceCase,
 } from "@/lib/workspace-case";
 import { useCaseTask } from "@/hooks/use-case-task";
 import PrivacyControls from "@/components/product/PrivacyControls";
@@ -56,12 +67,9 @@ import EvidenceSources from "@/components/product/EvidenceSources";
 import SignOutControl from "@/components/auth/SignOutControl";
 import PrivatePolicyWorkspace from "@/components/product/PrivatePolicyWorkspace";
 import VoiceGuideEntryCard from "@/components/product/VoiceGuideEntryCard";
+import WorkspaceSidebar from "@/components/product/WorkspaceSidebar";
+import AgentRunPanel from "@/components/product/AgentRunPanel";
 import styles from "./workspace.module.css";
-
-function subscribeHash(callback: () => void) {
-  window.addEventListener("hashchange", callback);
-  return () => window.removeEventListener("hashchange", callback);
-}
 
 const QUESTION_EXAMPLES = [
   "Compare room-rent caps and co-pay trade-offs",
@@ -70,67 +78,178 @@ const QUESTION_EXAMPLES = [
 ] as const;
 
 export default function Workspace() {
-  const restored = useSyncExternalStore(
-    subscribeHash,
-    () => window.location.hash.slice(1),
-    () => ""
-  );
-  const session = UUID.test(restored) ? restored.toLowerCase() : "";
-
-  function setSession(value: string) {
-    const url = new URL(window.location.href);
-    url.hash = value;
-    window.history.replaceState(null, "", url);
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-  }
-
+  const [session, setSessionState] = useState("");
+  const sessionRef = useRef("");
+  const initialCase = useRef<InitialWorkspaceCase | null>(null);
   const [mode, setMode] = useState<WorkspaceMode>("pdf");
-  const initializedRef = useRef(false);
+  const caseToolsRef = useRef<HTMLDetailsElement>(null);
+  const resumeInputRef = useRef<HTMLInputElement>(null);
+  const [caseToolsOpen, setCaseToolsOpen] = useState(false);
   const reduceMotion = useReducedMotion();
 
-  useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-    let mounted = true;
-    const resolved = resolveInitialWorkspaceCase(window.location.hash, () =>
-      crypto.randomUUID()
-    );
-    if (resolved.autoInitialized) {
+  function syncModeHash(nextMode: WorkspaceMode) {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.hash = nextMode;
+    window.history.replaceState(null, "", url);
+  }
+
+  function updateActiveSession(
+    nextSessionId: string,
+    { replaceHash = false }: { replaceHash?: boolean } = {}
+  ) {
+    const normalized = normalizeCaseId(nextSessionId);
+    if (!normalized) return;
+    sessionRef.current = normalized;
+    setSessionState(normalized);
+    announceWorkspaceCaseChange(normalized);
+    if (replaceHash && typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      url.hash = resolved.sessionId;
+      url.hash = normalized;
       window.history.replaceState(null, "", url);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
     }
+  }
+
+  function closeCaseTools() {
+    if (caseToolsRef.current) {
+      caseToolsRef.current.open = false;
+    }
+    setCaseToolsOpen(false);
+  }
+
+  function closeResumeDrawer(restoreFocus = false) {
+    setResumeOpen(false);
+    setResumeError("");
+    if (restoreFocus) {
+      caseToolsRef.current?.querySelector("summary")?.focus();
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    const rawHash = window.location.hash;
+    const stored = readStoredWorkspaceCaseId();
+    const resolved = initialCase.current ?? resolveInitialWorkspaceCase(
+      rawHash,
+      () => crypto.randomUUID(),
+      stored
+    );
+    initialCase.current = resolved;
+    sessionRef.current = resolved.sessionId;
+    announceWorkspaceCaseChange(resolved.sessionId);
+    // Keep the generated case ID in account-scoped sessionStorage; never overwrite an empty
+    // cold-start URL with #<uuid>, which would force reload/remount into Ask mode.
     queueMicrotask(() => {
-      if (mounted && resolved.mode !== "pdf") {
-        setMode(resolved.mode);
-      }
+      if (!active) return;
+      setSessionState(resolved.sessionId);
+      setMode(resolved.mode);
     });
+
+    function applyHashFromLocation() {
+      const nextHash = window.location.hash;
+      const nav = resolveWorkspaceHashNavigation(
+        nextHash,
+        sessionRef.current,
+        () => crypto.randomUUID()
+      );
+      setMode(nav.mode);
+      if (nav.changedSession) {
+        sessionRef.current = nav.sessionId;
+        setSessionState(nav.sessionId);
+        announceWorkspaceCaseChange(nav.sessionId);
+      }
+    }
+
+    function handleCaseChange(event: Event) {
+      const detail = (event as CustomEvent<{ sessionId?: unknown }>).detail;
+      if (detail && typeof detail.sessionId === "string") {
+        const normalized = normalizeCaseId(detail.sessionId);
+        if (normalized && normalized !== sessionRef.current) {
+          sessionRef.current = normalized;
+          setSessionState(normalized);
+        }
+      }
+    }
+
+    function handleDocumentClick(event: MouseEvent) {
+      if (!(event.target instanceof Element)) return;
+      const anchor = event.target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      try {
+        const targetUrl = new URL(anchor.href, window.location.href);
+        if (
+          targetUrl.origin === window.location.origin &&
+          targetUrl.pathname === window.location.pathname &&
+          targetUrl.hash
+        ) {
+          queueMicrotask(applyHashFromLocation);
+          window.setTimeout(applyHashFromLocation, 0);
+        }
+      } catch {
+        /* Ignore malformed hrefs. */
+      }
+    }
+
+    window.addEventListener("hashchange", applyHashFromLocation);
+    window.addEventListener("popstate", applyHashFromLocation);
+    window.addEventListener(CASE_CHANGE_EVENT, handleCaseChange);
+    document.addEventListener("click", handleDocumentClick);
     return () => {
-      mounted = false;
+      active = false;
+      window.removeEventListener("hashchange", applyHashFromLocation);
+      window.removeEventListener("popstate", applyHashFromLocation);
+      window.removeEventListener(CASE_CHANGE_EVENT, handleCaseChange);
+      document.removeEventListener("click", handleDocumentClick);
     };
   }, []);
+
+  useEffect(() => {
+    if (!caseToolsOpen) return;
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (
+        caseToolsRef.current &&
+        target instanceof Node &&
+        !caseToolsRef.current.contains(target)
+      ) {
+        closeCaseTools();
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [caseToolsOpen]);
 
   const [resumeOpen, setResumeOpen] = useState(false);
   const [resumeDraft, setResumeDraft] = useState("");
   const [resumeError, setResumeError] = useState("");
   const [copiedId, setCopiedId] = useState(false);
-  const [consentStatus, setConsentStatus] = useState<"unknown" | "granted" | "missing">("unknown");
+  const [copyFallback, setCopyFallback] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<"unknown" | "granted" | "missing" | "unavailable">("unknown");
+  const consentRevision = useRef(0);
   const processingAllowed = consentStatus === "granted";
+
+  useEffect(() => {
+    if (!resumeOpen) return;
+    const raf = window.requestAnimationFrame(() => resumeInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(raf);
+  }, [resumeOpen]);
 
   useEffect(() => {
     if (mode !== "ask") return;
     const controller = new AbortController();
+    const revision = consentRevision.current;
     getConsents({ signal: controller.signal })
       .then((consents) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || revision !== consentRevision.current) return;
         const granted = consents.some(
           (row) => row.scope === "process_comparison" && row.granted
         );
         setConsentStatus(granted ? "granted" : "missing");
       })
       .catch(() => {
-        /* Keep unknown quietly if unauthenticated or offline; submit re-checks cleanly. */
+        if (!controller.signal.aborted && revision === consentRevision.current) {
+          setConsentStatus("unavailable");
+        }
       });
     return () => controller.abort();
   }, [mode]);
@@ -175,7 +294,7 @@ export default function Workspace() {
     }));
   }
 
-  const { run, busy, notice, notify: setMessage } = useCaseTask(session);
+  const { run, busy, notice, notify: setMessage, pendingAction } = useCaseTask(session);
   const message = notice?.text ?? "";
   const failed = notice?.failed ?? false;
   const requests = useRef(new Map<string, string>());
@@ -190,7 +309,8 @@ export default function Workspace() {
 
   function startNewCase() {
     const id = crypto.randomUUID();
-    setSession(id);
+    updateActiveSession(id, { replaceHash: false });
+    syncModeHash(mode);
     setView(null);
     setPolicy("");
     setAge("");
@@ -208,88 +328,127 @@ export default function Workspace() {
   }
 
   async function copySessionId() {
-    if (!session || !navigator.clipboard) return;
+    if (!session) return;
     try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(session);
+      setCopyFallback(false);
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1800);
     } catch {
-      /* Clipboard access unavailable. */
+      setCopyFallback(true);
     }
   }
 
   return (
     <section className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <h1>Health insurance workspace</h1>
-          <p>
-            Start with your policy document or a question about health cover.
-          </p>
-        </div>
-
-        <details className={styles.caseTools}>
-          <summary>
-            <RiFolderOpenLine aria-hidden="true" />
-            Case and account
-            <RiArrowDownSLine className={styles.disclosureIcon} aria-hidden="true" />
-          </summary>
-          <div className={styles.caseActions}>
-            <p className="flex items-center gap-2 text-body-xs font-medium text-strongest">
-              <StatusBadge variant={session ? "success" : "info"} size="sm" />
-              <span>{formatCaseReference(session)}</span>
+      <div className={`${styles.heroBand} ${styles.staggerIn}`}>
+        <div className={styles.heroBackdrop} aria-hidden="true" />
+        <header className={styles.header}>
+          <div className={styles.heroIntro}>
+            <div className={styles.eyebrow}>
+              <AssurelyMark size={18} variant="light" animated />
+              <span className={styles.eyebrowRule} aria-hidden="true" />
+              <span>Private Advisory Studio</span>
+            </div>
+            <h1>Insurance <WordPill tone="gold">workspace</WordPill></h1>
+            <p>
+              Already have health cover? Read your policy and ask about its conditions. Exploring cover before buying? Ask a question or use guided intake to describe your needs.
             </p>
-            <div className={styles.actions}>
-              <Button
-                type="button"
-                variant="neutral-light"
-                appearance="ghost"
-                size="xs"
-                disabled={!session}
-                onClick={() => void copySessionId()}
-                aria-label="Copy full case ID"
-              >
-                {copiedId ? <RiCheckLine /> : <RiFileCopyLine />}
-                <ButtonLabel>{copiedId ? "Copied" : "Copy ID"}</ButtonLabel>
-              </Button>
-              <Button
-                type="button"
-                variant="neutral-light"
-                appearance="ghost"
-                size="xs"
-                disabled={busy}
-                aria-expanded={resumeOpen}
-                onClick={() => {
-                  setResumeOpen((prev) => !prev);
-                  setResumeError("");
-                }}
-              >
-                <RiHistoryLine />
-                <ButtonLabel>Resume case</ButtonLabel>
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                appearance="soft"
-                size="xs"
-                disabled={busy}
-                onClick={startNewCase}
-              >
-                <RiAddLine />
-                <ButtonLabel>New case</ButtonLabel>
-              </Button>
-            </div>
-            <div className={styles.actions}>
-              <Button asChild variant="neutral-light" appearance="outline" size="sm">
-                <Link href="/sign-in">
-                  <ButtonLabel>Account access</ButtonLabel>
-                </Link>
-              </Button>
-              <SignOutControl />
-            </div>
+            <p className="mt-2 text-body-xs text-placeholder">Health questions and private health or life policy documents. Life explanations require matching issued documents and independent review; general life advice and voice support are not available.</p>
           </div>
-        </details>
-      </header>
+
+          <details
+            ref={caseToolsRef}
+            className={styles.caseTools}
+            onToggle={(event) => setCaseToolsOpen(event.currentTarget.open)}
+            onBlur={(event) => {
+              const nextFocus = event.relatedTarget;
+              if (nextFocus instanceof Node && !event.currentTarget.contains(nextFocus)) {
+                closeCaseTools();
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                closeCaseTools();
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+          >
+            <summary>
+              <FolderIcon size={16} accent="gold" aria-hidden="true" />
+              Case and account
+              <ChevronDownIcon size={15} className={styles.disclosureIcon} aria-hidden="true" />
+            </summary>
+            <div className={styles.caseActions}>
+              <p className="flex items-center gap-2 text-body-xs font-medium text-strongest">
+                <StatusBadge variant={session ? "success" : "info"} size="sm" />
+                <span className="font-mono">{formatCaseReference(session)}</span>
+              </p>
+              <div className={styles.actions}>
+                <Button
+                  type="button"
+                  variant="neutral-light"
+                  appearance="ghost"
+                  size="md"
+                  className="min-h-11"
+                  disabled={!session}
+                  onClick={() => void copySessionId()}
+                  aria-label="Copy full case ID"
+                >
+                  {copiedId ? <CheckIcon size={14} accent="gold" /> : <RiFileCopyLine />}
+                  <ButtonLabel>{copiedId ? "Copied" : "Copy ID"}</ButtonLabel>
+                </Button>
+                <Button
+                  type="button"
+                  variant="neutral-light"
+                  appearance="ghost"
+                  size="md"
+                  className="min-h-11"
+                  disabled={busy}
+                  aria-expanded={resumeOpen}
+                  onClick={() => {
+                    setResumeOpen((prev) => !prev);
+                    setResumeError("");
+                    closeCaseTools();
+                  }}
+                >
+                  <RiHistoryLine />
+                  <ButtonLabel>Resume case</ButtonLabel>
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  appearance="soft"
+                  size="md"
+                  className="min-h-11"
+                  disabled={busy}
+                  onClick={() => {
+                    startNewCase();
+                    closeCaseTools();
+                  }}
+                >
+                  <RiAddLine />
+                  <ButtonLabel>New case</ButtonLabel>
+                </Button>
+              </div>
+              {copyFallback && <label className="text-body-xs">Copy this case ID manually
+                <input className="mt-1 w-full rounded border p-2" readOnly value={session} onFocus={event => event.target.select()} />
+              </label>}
+              <div className={styles.actions}>
+                <Button asChild variant="neutral-light" appearance="outline" size="md" className="min-h-11">
+                  <Link href="/sign-in">
+                    <ButtonLabel>Account access</ButtonLabel>
+                  </Link>
+                </Button>
+                <SignOutControl />
+              </div>
+            </div>
+          </details>
+        </header>
+
+      </div>
 
       <AnimatePresence initial={false}>
         {resumeOpen && (
@@ -299,7 +458,7 @@ export default function Workspace() {
             animate={{ opacity: 1, transform: "translateY(0px)" }}
             exit={reduceMotion ? undefined : { opacity: 0, transform: "translateY(-4px)" }}
             transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            className="mb-5 rounded-2xl border border-light bg-static p-5 shadow-neutral-xs"
+            className="mb-5 rounded-2xl border border-[var(--ws-line-strong)] bg-[var(--ws-surface)] p-5 shadow-neutral-xs"
           >
             <form
               className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -310,7 +469,7 @@ export default function Workspace() {
                   setResumeError(parsed.error);
                   return;
                 }
-                setSession(parsed.sessionId);
+                updateActiveSession(parsed.sessionId, { replaceHash: true });
                 setView(null);
                 setResumeError("");
                 setResumeOpen(false);
@@ -324,6 +483,7 @@ export default function Workspace() {
                   Paste saved case ID or workspace link
                 </FieldLabel>
                 <Input
+                  ref={resumeInputRef}
                   id="resume-case-input"
                   value={resumeDraft}
                   aria-invalid={Boolean(resumeError) || undefined}
@@ -342,8 +502,8 @@ export default function Workspace() {
                 )}
               </Field>
               <div className={styles.actions}>
-                <Button type="submit" variant="primary" appearance="solid" size="md">
-                  <RiFolderOpenLine />
+                <Button type="submit" variant="primary" appearance="solid" size="md" className="min-h-11">
+                  <FolderIcon size={16} />
                   <ButtonLabel>Open case</ButtonLabel>
                 </Button>
                 <Button
@@ -351,10 +511,8 @@ export default function Workspace() {
                   variant="neutral-light"
                   appearance="ghost"
                   size="md"
-                  onClick={() => {
-                    setResumeOpen(false);
-                    setResumeError("");
-                  }}
+                  className="min-h-11"
+                  onClick={() => closeResumeDrawer(true)}
                 >
                   <ButtonLabel>Cancel</ButtonLabel>
                 </Button>
@@ -364,40 +522,57 @@ export default function Workspace() {
         )}
       </AnimatePresence>
 
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <WorkspaceSidebar
+          sessionId={session}
+          onNewCase={startNewCase}
+        />
+
       <Tabs
         value={mode}
-        onValueChange={(value) => setMode(value as WorkspaceMode)}
+        onValueChange={(value) => {
+          const nextMode = value as WorkspaceMode;
+          setMode(nextMode);
+          syncModeHash(nextMode);
+        }}
         size="md"
+        className="min-w-0"
       >
-        <TabsList aria-label="What would you like to do?" className={styles.modeList}>
-          <TabsTrigger className={styles.modeChoice} value="pdf" leading={<RiFileUploadLine />}>
+        <TabsList aria-label="What would you like to do?" className={`${styles.modeList} ${styles.staggerIn} ${styles.staggerDelay1}`}>
+          <TabsTrigger className={styles.modeChoice} value="pdf" leading={<UploadIcon size={19} />}>
             <span>Read my policy</span>
             <span className={styles.modeDetail}>Upload a policy PDF</span>
           </TabsTrigger>
-          <TabsTrigger className={styles.modeChoice} value="ask" leading={<RiChat3Line />}>
+          <TabsTrigger className={styles.modeChoice} value="ask" leading={<ChatIcon size={19} />}>
             <span>Ask a question</span>
             <span className={styles.modeDetail}>A PDF is optional</span>
           </TabsTrigger>
-          <TabsTrigger className={styles.modeChoice} value="voice" leading={<RiVoiceprintLine />}>
+          <TabsTrigger className={styles.modeChoice} value="voice" leading={<VoiceWaveIcon size={19} />}>
             <span>Talk to Sanjay</span>
             <span className={styles.modeDetail}>Try the AI voice guide</span>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="pdf" forceMount className="mt-4 data-[state=inactive]:hidden">
+        <TabsContent value="pdf" forceMount className="mt-5 data-[state=inactive]:hidden">
           <PrivatePolicyWorkspace />
         </TabsContent>
 
-        <TabsContent value="ask" className="mt-4">
-          <div className={styles.grid}>
-            <div className={styles.panel}>
-              <h2>What would you like to know?</h2>
+        <TabsContent value="ask" className="mt-5">
+          <div className={`${styles.grid} ${styles.staggerIn}`}>
+            <div className={`${styles.panel} ${styles.interactiveCard}`}>
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <span className={styles.sourceChip}>
+                  <ChatIcon size={13} accent="sky" aria-hidden="true" />
+                  Evidence-backed Q&amp;A
+                </span>
+              </div>
+              <h2 className="mt-2">What would you like to know?</h2>
               <p className="text-body-sm text-placeholder">
-                Start with a health-cover question. Add details only when they help Assurely answer it.
+                Planning to buy health cover? Ask what to check for your household, budget and existing cover. You can start without a PDF. Guided intake helps you describe your needs one step at a time.
               </p>
 
               <form
-                className="mt-4"
+                className="mt-5"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void run(async ({ signal, commit }) => {
@@ -472,7 +647,7 @@ export default function Workspace() {
                           : "Your response is available."
                       );
                     });
-                  });
+                  }, "send-question");
                 }}
               >
                 <FieldGroup>
@@ -496,13 +671,14 @@ export default function Workspace() {
                         key={example}
                         variant="neutral"
                         appearance="outline"
-                        size="sm"
+                        size="md"
                         shape="pill"
+                        className="h-auto min-h-11 min-w-0 max-w-full whitespace-normal py-2 text-left [&_[data-slot=chip-action]]:min-w-0 [&_[data-slot=chip-action]]:max-w-full [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:break-words"
                         selected={question === example}
                         disabled={busy}
                         onClick={() => setQuestion(example)}
                       >
-                        <RiSparklingLine aria-hidden="true" />
+                        <SparkBeaconIcon size={13} accent="gold" aria-hidden="true" />
                         {example}
                       </Chip>
                     ))}
@@ -520,7 +696,7 @@ export default function Workspace() {
                       </AccordionTrigger>
                       <AccordionContent>
                         <p className="text-body-xs text-placeholder leading-relaxed">
-                          Use the policy reference supplied by your advisor (up to five comma-separated references). Missing or unmatched details stay under review.
+                          Use this section when an advisor gives you a reference to a reviewed policy version (up to five comma-separated references). It links the check to that version and its applicable date. Your personal policy number does not go here. You can leave this section empty to ask a general question. To inspect your own PDF, choose Read my policy.
                         </p>
 
                         <FieldGroup>
@@ -739,10 +915,11 @@ export default function Workspace() {
                     </AccordionItem>
                   </Accordion>
 
-                  <div className="rounded-xl border border-light bg-weakest p-3.5 sm:p-4">
+                  <div className="rounded-2xl border border-[var(--ws-line)] bg-[var(--ws-gold-soft)]/55 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-body-sm font-semibold text-strongest">
-                        Permission to process your question
+                      <h3 className="flex items-center gap-2 text-body-sm font-semibold text-strongest">
+                        <ShieldCheckIcon size={16} accent="gold" aria-hidden="true" />
+                        <span>Permission to process your question</span>
                       </h3>
                       {processingAllowed && (
                         <Badge variant="success" appearance="soft" size="sm" shape="pill">
@@ -750,28 +927,35 @@ export default function Workspace() {
                         </Badge>
                       )}
                     </div>
-                    <p id="question-consent-details" className="mt-1 text-body-xs leading-relaxed text-body">
+                    <p id="question-consent-details" className="mt-1.5 text-body-xs leading-relaxed text-body">
                       Assurely needs permission to use the health and family details you send. Saving your profile, updates and voice sharing are separate choices. You can withdraw access in Privacy controls. Existing reports and audit records are retained.
                     </p>
+                    {consentStatus === "unavailable" && (
+                      <p className="mt-2 text-body-xs font-medium text-error-strong" role="status">
+                        Permission status could not be checked right now. You can still retry allowing processing before sending.
+                      </p>
+                    )}
                     <Button
                       type="button"
                       variant="neutral-light"
                       appearance="outline"
-                      size="sm"
-                      className="mt-2.5"
+                      size="md"
+                      className="mt-3 min-h-11"
                       aria-describedby="question-consent-details"
+                      loading={pendingAction === "allow-consent"}
                       disabled={busy || !UUID.test(session)}
                       onClick={() =>
                         void run(async ({ signal, commit }) => {
+                          consentRevision.current += 1;
                           await updateConsent("process_comparison", "grant", { signal });
                           commit(() => {
                             setConsentStatus("granted");
                             setMessage("Processing allowed for your questions. You can send your question now.");
                           });
-                        })
+                        }, "allow-consent")
                       }
                     >
-                      <RiShieldCheckLine />
+                      <ShieldCheckIcon size={15} accent="sky" />
                       <ButtonLabel>
                         {processingAllowed ? "Confirm permission again" : "Allow processing for my questions"}
                       </ButtonLabel>
@@ -784,20 +968,51 @@ export default function Workspace() {
                       variant="primary"
                       appearance="solid"
                       size="lg"
-                      loading={busy}
+                      className="min-h-11"
+                      loading={pendingAction === "send-question"}
                       disabled={busy || !UUID.test(session) || !question.trim()}
                     >
                       <RiSendPlane2Line />
                       <ButtonLabel>Send question</ButtonLabel>
                     </Button>
-                    <Button asChild variant="neutral-light" appearance="ghost" size="md">
+                    <Button asChild variant="neutral-light" appearance="ghost" size="md" className="min-h-11">
                       <Link href="/intake">
                         <ButtonLabel>Prefer guided step-by-step intake?</ButtonLabel>
                       </Link>
                     </Button>
                   </div>
+                  {message && mode === "ask" && (
+                    <InlineAlert
+                      variant={failed ? "danger" : "info"}
+                      appearance="soft"
+                      layout="horizontal"
+                      role={failed ? "alert" : "status"}
+                    >
+                      <InlineAlertIcon>
+                        <ShieldCheckIcon size={18} />
+                      </InlineAlertIcon>
+                      <InlineAlertContent>
+                        <InlineAlertDescription className="line-clamp-none">
+                          {message}
+                        </InlineAlertDescription>
+                      </InlineAlertContent>
+                    </InlineAlert>
+                  )}
                 </FieldGroup>
               </form>
+
+              <div className="mt-5">
+                <AgentRunPanel
+                  busy={busy}
+                  sessionId={session}
+                  processingAllowed={processingAllowed}
+                  reply={reply}
+                  missing={current?.missing ?? []}
+                  notification={current?.notification ?? "none"}
+                  status={status}
+                  report={report}
+                />
+              </div>
 
               {reply && (
                 <div className={styles.reply} aria-live="polite">
@@ -842,12 +1057,12 @@ export default function Workspace() {
               )}
             </div>
 
-            <aside className={styles.panel}>
-              <div className="flex items-center justify-between gap-2">
+            <aside className={`${styles.panel} ${styles.interactiveCard}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2>Your case</h2>
-                <Badge variant="primary" appearance="soft" size="sm" shape="pill">
+                <span className={styles.sourceChip}>
                   {formatCaseReference(session)}
-                </Badge>
+                </span>
               </div>
 
               <p className="text-body-xs text-placeholder">
@@ -859,22 +1074,37 @@ export default function Workspace() {
                   variant="primary"
                   appearance="outline"
                   size="md"
+                  className="min-h-11"
+                  loading={pendingAction === "refresh-status"}
                   disabled={busy || !UUID.test(session)}
                   onClick={() =>
                     void run(async ({ signal, commit }) => {
                       patchCase({ report: null });
-                      const result = await reportStatus(session, { signal });
-                      commit(() => patchCase({ status: result }));
-                    })
+                      try {
+                        const result = await reportStatus(session, { signal });
+                        commit(() => patchCase({ status: result }));
+                      } catch (error) {
+                        if (error instanceof ApiError && error.status === 404) {
+                          commit(() => {
+                            patchCase({ status: null });
+                            setMessage("No turn is available for this case, or the case is unavailable to this account.");
+                          });
+                          return;
+                        }
+                        throw error;
+                      }
+                    }, "refresh-status")
                   }
                 >
-                  <RiRefreshLine />
+                  <RefreshIcon size={15} />
                   <ButtonLabel>Refresh case status</ButtonLabel>
                 </Button>
                 <Button
                   variant="neutral-light"
                   appearance="outline"
                   size="md"
+                  className="min-h-11"
+                  loading={pendingAction === "check-activity"}
                   disabled={busy || !UUID.test(session)}
                   onClick={() =>
                     void run(async ({ signal, commit }) => {
@@ -885,7 +1115,7 @@ export default function Workspace() {
                           `Case activity: ${result.status}. Report access is checked separately.`
                         )
                       );
-                    })
+                    }, "check-activity")
                   }
                 >
                   <ButtonLabel>Check case activity</ButtonLabel>
@@ -894,6 +1124,7 @@ export default function Workspace() {
                   variant="neutral-light"
                   appearance="ghost"
                   size="md"
+                  className="min-h-11"
                   disabled={busy}
                   onClick={startNewCase}
                 >
@@ -934,6 +1165,8 @@ export default function Workspace() {
                         variant="primary"
                         appearance="solid"
                         size="md"
+                        className="min-h-11"
+                        loading={pendingAction === "release-report"}
                         disabled={busy}
                         onClick={() =>
                           void run(async ({ signal, commit }) => {
@@ -949,10 +1182,10 @@ export default function Workspace() {
                               patchCase({ report: result, reply: "" });
                               setMessage("Report released after fresh verification.");
                             });
-                          })
+                          }, "release-report")
                         }
                       >
-                        <RiShieldCheckLine />
+                        <ShieldCheckIcon size={16} />
                         <ButtonLabel>Check and open reviewed report</ButtonLabel>
                       </Button>
                     </div>
@@ -972,7 +1205,9 @@ export default function Workspace() {
                               <Button
                                 variant="neutral-light"
                                 appearance="outline"
-                                size="sm"
+                                size="md"
+                                className="min-h-11"
+                                loading={pendingAction === "recover-turn"}
                                 disabled={busy}
                                 onClick={() =>
                                   void run(async ({ signal, commit }) => {
@@ -990,7 +1225,7 @@ export default function Workspace() {
                                         "Interrupted turn closed. You can send a new question."
                                       );
                                     });
-                                  })
+                                  }, "recover-turn")
                                 }
                               >
                                 <ButtonLabel>Close interrupted turn</ButtonLabel>
@@ -1004,25 +1239,25 @@ export default function Workspace() {
                 </div>
               )}
 
-              <Separator className="my-4" />
+              <Separator className="my-5" />
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button asChild variant="neutral-light" appearance="soft" size="sm">
-                  <Link href={`/comparison#${session}`}>
-                    <RiFileTextLine />
+                <Button asChild variant="neutral-light" appearance="soft" size="md" className="min-h-11">
+                  <Link href={session ? `/comparison#${session}` : "/comparison"}>
+                    <FileClauseIcon size={15} accent="sky" />
                     <ButtonLabel>Open report view</ButtonLabel>
                   </Link>
                 </Button>
-                <Button asChild variant="neutral-light" appearance="soft" size="sm">
-                  <Link href={`/handoff#${session}`}>
-                    <RiShieldCheckLine />
+                <Button asChild variant="neutral-light" appearance="soft" size="md" className="min-h-11">
+                  <Link href={session ? `/handoff#${session}` : "/handoff"}>
+                    <ShieldCheckIcon size={15} accent="gold" />
                     <ButtonLabel>Review status</ButtonLabel>
                   </Link>
                 </Button>
-                <Button asChild variant="neutral-light" appearance="ghost" size="sm">
+                <Button asChild variant="neutral-light" appearance="ghost" size="md" className="min-h-11">
                   <Link href="/advisor">
-                    <ButtonLabel>Advisor workspace</ButtonLabel>
-                    <RiArrowRightLine />
+                    <ButtonLabel>Advisor workspace (reviewers only)</ButtonLabel>
+                    <ArrowRightIcon size={14} />
                   </Link>
                 </Button>
               </div>
@@ -1032,14 +1267,39 @@ export default function Workspace() {
               </div>
             </aside>
           </div>
+
+          {report && (
+            <article className={`${styles.panel} mt-5`} aria-label="Released report">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2>Your reviewed report</h2>
+                <span className={styles.verifiedChip}>
+                  <CheckIcon size={13} />
+                  Fresh verification passed
+                </span>
+              </div>
+              <div className="flex flex-col gap-3">
+                {report.sentences?.map((sentence, index) => (
+                  <div key={index} className={styles.claim}>
+                    <p className="text-body-sm text-strongest">{sentence.text}</p>
+                    <div className="mt-2.5 flex flex-col gap-2">
+                      {sentence.citations.map((citation, i) => (
+                        <EvidenceSources key={i} citation={citation} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </article>
+          )}
         </TabsContent>
 
-        <TabsContent value="voice" className="mt-4 flex flex-col gap-5">
+        <TabsContent value="voice" className="mt-5 flex flex-col gap-5">
           <VoiceGuideEntryCard sessionId={session} />
         </TabsContent>
       </Tabs>
+      </div>
 
-      {message && (
+      {message && mode !== "ask" && (
         <div className="mt-4">
           <InlineAlert
             variant={failed ? "danger" : "info"}
@@ -1048,7 +1308,7 @@ export default function Workspace() {
             role={failed ? "alert" : "status"}
           >
             <InlineAlertIcon>
-              <RiShieldCheckLine />
+              <ShieldCheckIcon size={18} />
             </InlineAlertIcon>
             <InlineAlertContent>
               <InlineAlertDescription className="line-clamp-none">
@@ -1059,28 +1319,7 @@ export default function Workspace() {
         </div>
       )}
 
-      {report && (
-        <article className={`${styles.panel} mt-5`} aria-label="Released report">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2>Your reviewed report</h2>
-            <Badge variant="success" appearance="soft" size="sm" shape="pill">
-              Fresh verification passed
-            </Badge>
-          </div>
-          <div className="flex flex-col gap-3">
-            {report.sentences?.map((sentence, index) => (
-              <div key={index} className={styles.claim}>
-                <p className="text-body-sm text-strongest">{sentence.text}</p>
-                <div className="mt-2 flex flex-col gap-2">
-                  {sentence.citations.map((citation, i) => (
-                    <EvidenceSources key={i} citation={citation} />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-      )}
+
     </section>
   );
 }

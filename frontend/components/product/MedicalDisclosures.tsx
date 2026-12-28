@@ -37,7 +37,7 @@ export default function MedicalDisclosures({
     });
 
   return (
-    <FieldSet className="rounded-xl border border-light bg-weakest p-4">
+    <FieldSet className="rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface)] p-4">
       <FieldLegend variant="label">Medical disclosures for this member</FieldLegend>
       <FieldDescription>
         This is your record, not a verified insurer proposal. Leave unknown dates blank; do not guess.
@@ -46,7 +46,7 @@ export default function MedicalDisclosures({
       {value.items.map((item, index) => (
         <div
           key={index}
-          className="rounded-xl border border-light bg-static p-4"
+          className="rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface-alt)]/55 p-4"
         >
           <FieldGroup>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -122,7 +122,8 @@ export default function MedicalDisclosures({
                 type="button"
                 variant="neutral-light"
                 appearance="ghost"
-                size="sm"
+                size="md"
+                className="min-h-11"
                 onClick={() =>
                   onChange({
                     ...value,
@@ -142,7 +143,8 @@ export default function MedicalDisclosures({
           type="button"
           variant="neutral-light"
           appearance="outline"
-          size="sm"
+          size="md"
+          className="min-h-11"
           disabled={value.items.length >= 30}
           onClick={() =>
             onChange({
@@ -164,7 +166,7 @@ export default function MedicalDisclosures({
         </Button>
       </div>
 
-      <Field orientation="horizontal" className="items-start whitespace-normal">
+      <Field orientation="horizontal" className="min-h-11 items-start whitespace-normal py-1.5">
         <Checkbox
           id={`${id}-complete`}
           variant="primary"

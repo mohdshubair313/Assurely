@@ -21,6 +21,7 @@
 *.key
 *.p12
 *.pfx
+.private/
 
 # Python environments and caches
 venv/
@@ -81,3 +82,4 @@ raw_docs/
 !/backend/data/source_reviews/
 /backend/data/source_reviews/*
 !/backend/data/source_reviews/*-candidate.json
+/.regulatory-watch/

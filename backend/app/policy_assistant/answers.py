@@ -56,7 +56,8 @@ async def evaluate(
     db: AsyncSession, policy: CustomerPolicy, turn: CustomerPolicyTurn, *, simulated: bool = False
 ) -> dict[str, Any]:
     member = await member_for(db, policy, turn.member_id)
-    inputs = AnswerInputs.model_validate(turn.inputs)
+    inputs = (AnswerInputs() if policy.product_kind == "life"
+              else AnswerInputs.model_validate(turn.inputs))
     documents = await store.documents(db, policy)
     comparison_policy: CustomerPolicy | None = None
     review = None
@@ -72,6 +73,22 @@ async def evaluate(
         result = calculations.need(
             "documents", "Finish processing, retry or remove incomplete documents.", "documents"
         )
+    elif policy.product_kind == "life":
+        from app.policy_assistant.life_calculations import evaluate_life
+        from app.policy_assistant.life_contracts import LifeInputs
+        from app.policy_assistant.life_review import active_life_rules
+
+        active_life = await active_life_rules(db, policy, member.id)
+        if active_life is None:
+            result = calculations.hold("This life policy needs independent evidence review.")
+        elif not turn.inputs.get("life_inputs"):
+            result = calculations.need("life_inputs", "Select a life topic and assessment date.")
+        else:
+            life_rules, life_context, evidence = active_life
+            approvals.append((policy, life_context.expires_at))
+            result = evaluate_life(life_rules, life_context,
+                                   LifeInputs.model_validate(turn.inputs["life_inputs"]),
+                                   now=store.now())
     elif turn.topic == "cashless":
         result = calculations.Evaluation(
             "unavailable",
@@ -258,6 +275,14 @@ async def question(
     db: AsyncSession, policy: CustomerPolicy, command: QuestionCommand, *, simulated: bool = False
 ) -> dict[str, Any]:
     await member_for(db, policy, command.member_id)
+    if policy.product_kind == "life":
+        if command.life_inputs is None or (command.topic is not None and
+                command.topic != f"life_{command.life_inputs.topic}"):
+            raise WorkflowError(422, "Supply matching life topic, member and assessment inputs.")
+        if command.inputs.model_fields_set:
+            raise WorkflowError(422, "Health calculation inputs cannot be used for a life policy.")
+    elif command.life_inputs is not None or (command.topic or "").startswith("life_"):
+        raise WorkflowError(422, "Life questions require a life policy.")
     fingerprint = store.digest({"command": json_value(command), "simulated": simulated})
     prior = await db.scalar(
         select(CustomerQuestionRequest).where(
@@ -314,7 +339,12 @@ async def question(
         if date_match and not combined.get("coverage_start"):
             combined["coverage_start"] = date_match[0]
         try:
-            turn.inputs = json_value(AnswerInputs.model_validate(combined))
+            if policy.product_kind == "life":
+                if command.life_inputs is None or turn.topic != f"life_{command.life_inputs.topic}":
+                    raise WorkflowError(422, "Continue the same life topic.")
+                turn.inputs = {"life_inputs": json_value(command.life_inputs)}
+            else:
+                turn.inputs = json_value(AnswerInputs.model_validate(combined))
         except ValueError as exc:
             raise WorkflowError(422, "Check the follow-up date and policy details.") from exc
     else:
@@ -335,8 +365,11 @@ async def question(
             request_key=command.request_key,
             request_digest=fingerprint,
             question=command.question.strip(),
-            topic=command.topic or topic_for(command.question),
-            inputs={**json_value(command.inputs), **inferred},
+            topic=(f"life_{command.life_inputs.topic}" if command.life_inputs is not None
+                   else command.topic or topic_for(command.question)),
+            inputs=({"life_inputs": json_value(command.life_inputs)}
+                    if command.life_inputs is not None
+                    else {**json_value(command.inputs), **inferred}),
         )
         db.add(turn)
         await db.flush()

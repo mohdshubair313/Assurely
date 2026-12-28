@@ -158,6 +158,7 @@ class Settings(BaseSettings):
     voice_tools_enabled: bool = False
     voice_case_binding_enabled: bool = False
     voice_byol_evidence_enabled: bool = False
+    voice_byol_fixture_turns_enabled: bool = False
     voice_billing_test_enabled: bool = False
     voice_funded_test_enabled: bool = False
     voice_token_encryption_key: SecretStr = SecretStr("")

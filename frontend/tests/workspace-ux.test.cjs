@@ -3,10 +3,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
+  ACTIVE_CASE_STORAGE_KEY,
+  setWorkspaceAccount,
+  workspaceCaseStorageKey,
   resolveInitialWorkspaceCase,
+  resolveWorkspaceHashNavigation,
   parseWorkspaceCaseInput,
   formatCaseReference,
   buildVoiceCaseLink,
+  normalizeCaseId,
+  readStoredWorkspaceCaseId,
+  writeStoredWorkspaceCaseId,
 } = require("../../artifacts/workspace-ux/workspace-case.js");
 
 const SAMPLE_UUID = "12345678-1234-4234-8234-1234567890ab";
@@ -73,6 +80,95 @@ test("short case reference and voice companion deep link preserve valid IDs", ()
   assert.equal(buildVoiceCaseLink("bad"), "/voice-development");
 });
 
+test("stored session continuity preserves active case ID across #ask, #voice, and #pdf without clobbering mode", () => {
+  let generatedCalls = 0;
+  const resolveWithStored = (hash) =>
+    resolveInitialWorkspaceCase(
+      hash,
+      () => {
+        generatedCalls += 1;
+        return GENERATED_UUID;
+      },
+      SAMPLE_UUID.toUpperCase()
+    );
+
+  assert.deepEqual(resolveWithStored(""), {
+    sessionId: SAMPLE_UUID,
+    mode: "pdf",
+    autoInitialized: false,
+  });
+  assert.deepEqual(resolveWithStored("#ask"), {
+    sessionId: SAMPLE_UUID,
+    mode: "ask",
+    autoInitialized: false,
+  });
+  assert.deepEqual(resolveWithStored("#voice"), {
+    sessionId: SAMPLE_UUID,
+    mode: "voice",
+    autoInitialized: false,
+  });
+  assert.equal(generatedCalls, 0);
+});
+
+test("in-page hash navigation switches mode cleanly while retaining active case UUID", () => {
+  const toAsk = resolveWorkspaceHashNavigation("#ask", SAMPLE_UUID, () => GENERATED_UUID);
+  assert.deepEqual(toAsk, {
+    sessionId: SAMPLE_UUID,
+    mode: "ask",
+    changedSession: false,
+    shouldPreserveHash: true,
+  });
+
+  const toVoice = resolveWorkspaceHashNavigation("#voice", SAMPLE_UUID, () => GENERATED_UUID);
+  assert.deepEqual(toVoice, {
+    sessionId: SAMPLE_UUID,
+    mode: "voice",
+    changedSession: false,
+    shouldPreserveHash: true,
+  });
+
+  const toPdf = resolveWorkspaceHashNavigation("#pdf", SAMPLE_UUID, () => GENERATED_UUID);
+  assert.deepEqual(toPdf, {
+    sessionId: SAMPLE_UUID,
+    mode: "pdf",
+    changedSession: false,
+    shouldPreserveHash: true,
+  });
+
+  const toNewUuid = resolveWorkspaceHashNavigation(
+    `#${GENERATED_UUID.toUpperCase()}`,
+    SAMPLE_UUID,
+    () => SAMPLE_UUID
+  );
+  assert.deepEqual(toNewUuid, {
+    sessionId: GENERATED_UUID,
+    mode: "ask",
+    changedSession: true,
+    shouldPreserveHash: true,
+  });
+});
+
+test("sessionStorage case helpers normalize valid UUIDs and clear invalid values", () => {
+  const backing = new Map();
+  const mockStorage = {
+    getItem: (key) => (backing.has(key) ? backing.get(key) : null),
+    setItem: (key, value) => backing.set(key, value),
+  };
+
+  setWorkspaceAccount("account-one", mockStorage);
+  const accountKey = workspaceCaseStorageKey();
+  assert.equal(normalizeCaseId(` ${SAMPLE_UUID.toUpperCase()} `), SAMPLE_UUID);
+  assert.equal(normalizeCaseId("not-a-uuid"), "");
+
+  assert.equal(writeStoredWorkspaceCaseId(SAMPLE_UUID.toUpperCase(), mockStorage), SAMPLE_UUID);
+  assert.equal(backing.get(accountKey), SAMPLE_UUID);
+  assert.equal(readStoredWorkspaceCaseId(mockStorage), SAMPLE_UUID);
+
+  assert.equal(writeStoredWorkspaceCaseId("bad-value", mockStorage), "");
+  assert.equal(backing.get(accountKey), "");
+  assert.equal(readStoredWorkspaceCaseId(mockStorage), "");
+});
+
 test("AGENTS.md Hard Rule #1: product UI contains no rank, ranking, best, or top words in user-facing copy", () => {
   const roots = [
     path.resolve("app/(product)"),
@@ -109,4 +205,36 @@ test("AGENTS.md Hard Rule #1: product UI contains no rank, ranking, best, or top
       }
     }
   }
+});
+
+
+test("case continuity is isolated by account and never imports the old global case", () => {
+  const backing = new Map([[ACTIVE_CASE_STORAGE_KEY, SAMPLE_UUID]]);
+  const storage = { getItem: key => backing.get(key) ?? null, setItem: (key, value) => backing.set(key, value) };
+  setWorkspaceAccount("owner-a", storage);
+  assert.equal(readStoredWorkspaceCaseId(storage), "");
+  writeStoredWorkspaceCaseId(SAMPLE_UUID, storage);
+  setWorkspaceAccount(null, storage);
+  assert.equal(readStoredWorkspaceCaseId(storage), "");
+  assert.equal(setWorkspaceAccount("owner-b", storage), true);
+  assert.equal(readStoredWorkspaceCaseId(storage), "");
+  writeStoredWorkspaceCaseId(GENERATED_UUID, storage);
+  setWorkspaceAccount("owner-a", storage);
+  assert.equal(readStoredWorkspaceCaseId(storage), SAMPLE_UUID);
+});
+
+
+test("blocked browser storage still detects account changes and cannot restore a prior case", () => {
+  const denied = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+  setWorkspaceAccount("blocked-a", denied);
+  writeStoredWorkspaceCaseId(SAMPLE_UUID, denied);
+  setWorkspaceAccount(null, denied);
+  assert.equal(setWorkspaceAccount("blocked-b", denied), true);
+  assert.equal(readStoredWorkspaceCaseId(denied), "");
+});
+
+test("clearing a navigation hash returns to PDF without changing the current case", () => {
+  assert.deepEqual(resolveWorkspaceHashNavigation("", SAMPLE_UUID, () => GENERATED_UUID), {
+    sessionId: SAMPLE_UUID, mode: "pdf", changedSession: false, shouldPreserveHash: false,
+  });
 });

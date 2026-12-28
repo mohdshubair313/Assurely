@@ -13,8 +13,11 @@ All calls go through httpx async clients with structured results and timing.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 import time
+import weakref
 from dataclasses import dataclass
 
 import httpx
@@ -22,6 +25,43 @@ import httpx
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+_LOOP_CLIENTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _get_shared_client() -> httpx.AsyncClient:
+    """Reuse one pooled AsyncClient per running event loop for TLS/connection reuse."""
+    loop = asyncio.get_running_loop()
+    client = _LOOP_CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            follow_redirects=False,
+        )
+        _LOOP_CLIENTS[loop] = client
+    return client
+
+
+async def close_shared_clients() -> None:
+    """Close pooled HTTP client bound to the current running event loop, if any."""
+    loop = asyncio.get_running_loop()
+    client = _LOOP_CLIENTS.pop(loop, None)
+    if client is not None and not client.is_closed:
+        await client.aclose()
+
+
+def _safe_timeout(timeout: float) -> float:
+    return max(0.1, float(timeout))
+
+
+def _openrouter_referer() -> str:
+    configured = os.getenv("OPENROUTER_HTTP_REFERER") or os.getenv("APP_ORIGIN") or ""
+    cleaned = configured.strip().strip("'\"")
+    if cleaned.startswith("https://") or cleaned.startswith("http://localhost"):
+        return cleaned
+    return "https://assurely.shubair.in"
 
 
 class ProviderError(Exception):
@@ -124,13 +164,16 @@ class GroqProvider(BaseProvider):
             "Content-Type": "application/json",
         }
 
+        effective_timeout = _safe_timeout(timeout)
         start_time = time.perf_counter()
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                response = await client.post(self.BASE_URL, json=payload, headers=headers)
+            client = _get_shared_client()
+            response = await client.post(
+                self.BASE_URL, json=payload, headers=headers, timeout=effective_timeout
+            )
         except httpx.TimeoutException as e:
             raise ProviderUnavailableError(
-                self.name, f"Request timed out after {timeout}s: {e}"
+                self.name, f"Request timed out after {effective_timeout}s: {e}"
             ) from e
         except httpx.RequestError as e:
             raise ProviderUnavailableError(self.name, f"Connection error: {e}") from e
@@ -203,13 +246,16 @@ class GeminiProvider(BaseProvider):
             "Content-Type": "application/json",
         }
 
+        effective_timeout = _safe_timeout(timeout)
         start_time = time.perf_counter()
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                response = await client.post(self.BASE_URL, json=payload, headers=headers)
+            client = _get_shared_client()
+            response = await client.post(
+                self.BASE_URL, json=payload, headers=headers, timeout=effective_timeout
+            )
         except httpx.TimeoutException as e:
             raise ProviderUnavailableError(
-                self.name, f"Request timed out after {timeout}s: {e}"
+                self.name, f"Request timed out after {effective_timeout}s: {e}"
             ) from e
         except httpx.RequestError as e:
             raise ProviderUnavailableError(self.name, f"Connection error: {e}") from e
@@ -280,17 +326,25 @@ class OpenRouterProvider(BaseProvider):
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://insurance-ai.internal",
-            "X-Title": "InsuranceAI Advisor Platform",
+            "HTTP-Referer": _openrouter_referer(),
+            "X-Title": "Assurely Insurance Transparency Platform",
         }
 
         # If a specific model is requested, try it. Otherwise try each fallback model in sequence.
         candidate_models = [model] if model else self.fallback_models
         last_exception: Exception | None = None
+        effective_timeout = _safe_timeout(timeout)
+        deadline = time.monotonic() + effective_timeout
 
         for cand in candidate_models:
             if not cand:
                 continue
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.1:
+                last_exception = ProviderUnavailableError(
+                    self.name, f"OpenRouter model loop exhausted {effective_timeout}s budget"
+                )
+                break
             payload = {
                 "model": cand,
                 "messages": messages,
@@ -300,8 +354,13 @@ class OpenRouterProvider(BaseProvider):
 
             start_time = time.perf_counter()
             try:
-                async with httpx.AsyncClient(timeout=timeout) as client:
-                    response = await client.post(self.BASE_URL, json=payload, headers=headers)
+                client = _get_shared_client()
+                response = await client.post(
+                    self.BASE_URL,
+                    json=payload,
+                    headers=headers,
+                    timeout=min(effective_timeout, remaining),
+                )
             except (httpx.TimeoutException, httpx.RequestError) as e:
                 logger.warning("OpenRouter model %s connection failed: %s. Trying next...", cand, e)
                 last_exception = ProviderUnavailableError(

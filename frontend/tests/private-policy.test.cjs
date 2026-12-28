@@ -44,3 +44,13 @@ test('history requires explicit confirmation and rejects a foreign member before
   assert.throws(() => missingPolicyInputs(answer, { [`${memberId}:history_confirmed`]: 'true',
     [`${memberId}:history_count`]: '1', [`${memberId}:claim_0_member`]: documentId }, policy));
 });
+
+ test('private policy identity preserves health defaults and requires life product identity', () => {
+  const { privatePolicy } = require('../../artifacts/private-policy-client/private-policy-api.js');
+  const base = {id:policyId,name:'Fixture',employer:false,revision:1,documents:[],members:[],review:null};
+  assert.equal(privatePolicy(base).product_kind,'health');
+  assert.throws(() => privatePolicy({...base,product_kind:'life'}));
+  const result = privatePolicy({...base,product_kind:'life',product_uin:'SYNTHETIC-UIN',wording_version:'v1',selected_option:'Fixture option'});
+  assert.equal(result.selected_option,'Fixture option');
+  assert.throws(() => privatePolicy({...base,product_kind:'unsupported'}));
+ });

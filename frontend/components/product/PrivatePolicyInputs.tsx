@@ -39,7 +39,7 @@ export default function PrivatePolicyInputs({
   );
 
   return (
-    <FieldGroup className="rounded-xl border border-light bg-static p-4">
+    <FieldGroup className="rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface-alt)]/45 p-4">
       {answer.missing_inputs.map((missing) => {
         if (missing.kind === "documents") return null;
 
@@ -49,7 +49,15 @@ export default function PrivatePolicyInputs({
             items: (selected?.details.disclosures ?? []) as MedicalInput["items"],
             complete: false,
           };
-          const medical: MedicalInput = get("medical") ? JSON.parse(get("medical")) : initial;
+          let medical: MedicalInput = initial;
+          const rawMedical = get("medical");
+          if (rawMedical) {
+            try {
+              medical = JSON.parse(rawMedical) as MedicalInput;
+            } catch {
+              medical = initial;
+            }
+          }
           return (
             <MedicalDisclosures
               key={missing.key}
@@ -89,7 +97,7 @@ export default function PrivatePolicyInputs({
 
         if (missing.kind === "bill") {
           return (
-            <FieldSet key={missing.key} className="rounded-xl border border-light bg-weakest p-4">
+            <FieldSet key={missing.key} className="rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface)] p-4">
               <FieldLegend variant="label">{missing.label}</FieldLegend>
               {field("current_claim_reference", "Current bill reference")}
               <FieldDescription>
@@ -106,7 +114,7 @@ export default function PrivatePolicyInputs({
 
         if (missing.kind === "room") {
           return (
-            <FieldSet key={missing.key} className="rounded-xl border border-light bg-weakest p-4">
+            <FieldSet key={missing.key} className="rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface)] p-4">
               <FieldLegend variant="label">{missing.label}</FieldLegend>
               <div className="grid gap-3 sm:grid-cols-2">
                 {field("room_days", "Number of room days", "number")}
@@ -119,7 +127,7 @@ export default function PrivatePolicyInputs({
         if (missing.kind === "history") {
           const count = Number(get("history_count") || 0);
           return (
-            <FieldSet key={missing.key} className="rounded-xl border border-light bg-weakest p-4">
+            <FieldSet key={missing.key} className="rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface)] p-4">
               <FieldLegend variant="label">Previous claims for this policy year</FieldLegend>
               <FieldDescription>
                 Include every covered member’s paid claims allocated to this policy year in the insurer record, not merely paid during it. Eligible amounts must be after room adjustments and before deductible/co-payment. Exclude the current bill. Pending, disputed or uncertain amounts need review.
@@ -128,7 +136,7 @@ export default function PrivatePolicyInputs({
               {Array.from({ length: count }, (_, index) => (
                 <FieldSet
                   key={index}
-                  className="rounded-xl border border-light bg-static p-3.5"
+                  className="rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface-alt)]/55 p-3.5"
                 >
                   <FieldLegend variant="label">Previous claim {index + 1}</FieldLegend>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -178,7 +186,8 @@ export default function PrivatePolicyInputs({
                   type="button"
                   variant="neutral-light"
                   appearance="outline"
-                  size="sm"
+                  size="md"
+                  className="min-h-11"
                   disabled={count >= 30}
                   onClick={() => set("history_count", String(count + 1))}
                 >
@@ -190,7 +199,8 @@ export default function PrivatePolicyInputs({
                     type="button"
                     variant="neutral-light"
                     appearance="ghost"
-                    size="sm"
+                    size="md"
+                    className="min-h-11"
                     onClick={() => set("history_count", String(count - 1))}
                   >
                     <ButtonLabel>Remove last claim row</ButtonLabel>

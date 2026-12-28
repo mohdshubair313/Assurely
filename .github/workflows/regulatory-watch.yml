@@ -1,0 +1,73 @@
+name: Public regulatory reference watch
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      acknowledge_digest:
+        description: "Digest of an index snapshot already reviewed by a maintainer"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regulatory-watch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: .regulatory-watch/baseline.json
+          key: irdai-watch-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: irdai-watch-
+      - name: Check official index
+        id: check
+        env:
+          ACK_DIGEST: ${{ inputs.acknowledge_digest }}
+        run: |
+          cd backend
+          args=()
+          if [ -n "$ACK_DIGEST" ]; then args+=(--acknowledge-digest "$ACK_DIGEST"); fi
+          set +e
+          python -m app.ops.regulatory_watch --state-dir ../.regulatory-watch --documents ../.github/irdai-reviewed-documents.json "${args[@]}"
+          result=$?
+          set -e
+          if [ "$result" -gt 1 ]; then exit "$result"; fi
+          python -c 'import json,os; r=json.load(open("../.regulatory-watch/report.json")); open(os.environ["GITHUB_OUTPUT"],"a").write("status="+r["status"]+"\n")'
+      - uses: actions/cache/save@v4
+        if: success() && steps.check.outputs.status != 'baseline_required'
+        with:
+          path: .regulatory-watch/baseline.json
+          key: irdai-watch-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regulatory-watch-${{ github.run_id }}
+          path: .regulatory-watch/report.json
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.check.outputs.status != 'baseline_required'
+        with:
+          name: regulatory-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .regulatory-watch/baseline.json
+          include-hidden-files: true
+          retention-days: 90
+          if-no-files-found: error
+      - name: Request human review for changed references
+        if: steps.check.outputs.status == 'review_required' || steps.check.outputs.status == 'baseline_required'
+        run: |
+          echo 'Official index needs review. Check the report artifact and acknowledge its digest in a manual run.' >> "$GITHUB_STEP_SUMMARY"
+          exit 1

@@ -4,23 +4,175 @@ import { useEffect, useRef, useState } from "react";
 import type { CoveragePhase } from "./CoverageObservatory";
 import styles from "./CoverageObservatory.module.css";
 
-type SceneRuntime = { setPhase: (phase: CoveragePhase, animate: boolean) => void; setRotation: (rotation: number) => void; dispose: () => void };
 export type SceneStatus = "loading" | "ready" | "fallback";
-const phaseIndex: Record<CoveragePhase, number> = { uncertainty: 0, questions: 1, clarity: 2 };
+
+type SceneRuntime = {
+  setPhase: (phase: CoveragePhase, animate: boolean) => void;
+  setRotation: (angle: number) => void;
+  setAutoOrbit: (enabled: boolean) => void;
+  resetView: () => void;
+  dispose: () => void;
+};
+
+const phaseIndex: Record<CoveragePhase, number> = {
+  uncertainty: 0,
+  questions: 1,
+  clarity: 2,
+};
 
 function SceneBlueprint({ phase }: { phase: CoveragePhase }) {
-  return <svg viewBox="0 0 620 460" className={styles.blueprint} aria-hidden="true"><defs><linearGradient id="coverage-glass" x2="0" y2="1"><stop stopColor="#86c8ed" stopOpacity=".35" /><stop offset="1" stopColor="#86c8ed" stopOpacity=".04" /></linearGradient></defs><ellipse cx="310" cy="340" rx="225" ry="75" fill="#143c78" stroke="#d9bf8c" strokeOpacity=".45" /><path d="M110 300Q110 95 310 95Q510 95 510 300" fill="url(#coverage-glass)" stroke="#9dd5f4" strokeWidth="2" strokeDasharray={phase === "clarity" ? "150 30" : "35 25"} /><path d="m237 250 73-58 73 58v93H237Z" fill="#f8e8c6" /><path d="m225 250 85-69 85 69" fill="none" stroke="#213e63" strokeWidth="15" /><rect x="290" y="284" width="39" height="59" rx="3" fill="#274c7a" /><rect x="248" y="271" width="24" height="30" rx="3" fill="#f1c879" /><rect x="348" y="271" width="24" height="30" rx="3" fill="#f1c879" /><g fill="#fff2d8" stroke="#d8ba7e">{[155, 290, 425].map((x, i) => <g key={x} transform={`translate(${x} ${phase === "questions" ? 110 + i * 25 : 330}) rotate(${phase === "uncertainty" ? (i - 1) * 14 : 0})`}><rect width="84" height="65" rx="5" /><path d="M12 18h55M12 30h42M12 42h48" stroke="#173e7440" /></g>)}</g><circle cx="480" cy="222" r="11" fill="#e4b46d" /><path d="M480 218v6m0 4v1" stroke="#17365e" strokeWidth="2" /></svg>;
+  return (
+    <svg viewBox="0 0 620 460" className={styles.blueprint} aria-hidden="true">
+      <defs>
+        <linearGradient id="coverage-glass" x2="0" y2="1">
+          <stop stopColor="#7fb0b2" stopOpacity=".35" />
+          <stop offset="1" stopColor="#7fb0b2" stopOpacity=".04" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="310" cy="340" rx="225" ry="75" fill="#1b2542" stroke="#dfb169" strokeOpacity=".5" />
+      <path
+        d="M110 300Q110 95 310 95Q510 95 510 300"
+        fill="url(#coverage-glass)"
+        stroke="#9fc8ca"
+        strokeWidth="2"
+        strokeDasharray={phase === "clarity" ? "150 30" : "35 25"}
+      />
+      <path d="m237 250 73-58 73 58v93H237Z" fill="#f7efe0" />
+      <path d="m225 250 85-69 85 69" fill="none" stroke="#2b3a67" strokeWidth="15" />
+      <rect x="290" y="284" width="39" height="59" rx="3" fill="#2b3a67" />
+      <rect x="248" y="271" width="24" height="30" rx="3" fill="#dfb169" />
+      <rect x="348" y="271" width="24" height="30" rx="3" fill="#dfb169" />
+      <g fill="#f7efe0" stroke="#c79246">
+        {[155, 290, 425].map((x, i) => (
+          <g
+            key={x}
+            transform={`translate(${x} ${phase === "questions" ? 110 + i * 25 : 330}) rotate(${phase === "uncertainty" ? (i - 1) * 14 : 0})`}
+          >
+            <rect width="84" height="65" rx="5" />
+            <path d="M12 18h55M12 30h42M12 42h48" stroke="#2b3a6740" />
+          </g>
+        ))}
+      </g>
+    </svg>
+  );
 }
 
-/** Locally authored procedural models. The renderer exists only when this scene is near view. */
-export default function CoverageScene({ phase, rotation, instant, onRotationChange, onStatusChange }: { phase: CoveragePhase; rotation: number; instant: boolean; onRotationChange: (angle: number) => void; onStatusChange: (status: SceneStatus) => void }) {
+/** Calm architectural wireframe shimmer (zero cartoon flash before WebGL renders). */
+function SceneLoadingStage() {
+  return (
+    <div className={styles.loadingStage} aria-hidden="true">
+      <div className={styles.loadingGlow} />
+      <svg viewBox="0 0 620 460" className={styles.loadingWire} fill="none">
+        <ellipse cx="310" cy="336" rx="212" ry="66" stroke="rgba(223,177,105,0.34)" strokeWidth="1.25" />
+        <ellipse cx="310" cy="322" rx="188" ry="56" stroke="rgba(127,176,178,0.22)" strokeWidth="1" strokeDasharray="6 8" />
+        <path
+          d="M136 300C136 168 214 102 310 102C406 102 484 168 484 300"
+          stroke="rgba(159,200,202,0.24)"
+          strokeWidth="1.25"
+          strokeDasharray="10 10"
+        />
+        <circle cx="310" cy="252" r="52" stroke="rgba(247,239,224,0.12)" strokeWidth="1" />
+        <circle cx="310" cy="102" r="4" fill="#dfb169" fillOpacity="0.85" />
+      </svg>
+      <span className={styles.loadingLabel}>Preparing HD 3D residence…</span>
+    </div>
+  );
+}
+
+type SceneModules = {
+  THREE: typeof import("three");
+  OrbitControls: typeof import("three/addons/controls/OrbitControls.js").OrbitControls;
+  createCoverageHouse: typeof import("./createCoverageHouse").createCoverageHouse;
+};
+
+let sceneModulesPromise: Promise<SceneModules> | null = null;
+function loadSceneModules(): Promise<SceneModules> {
+  if (!sceneModulesPromise) {
+    sceneModulesPromise = Promise.all([
+      import("three"),
+      import("three/addons/controls/OrbitControls.js"),
+      import("./createCoverageHouse"),
+    ]).then(([THREE, orbit, house]) => ({
+      THREE,
+      OrbitControls: orbit.OrbitControls,
+      createCoverageHouse: house.createCoverageHouse,
+    }));
+  }
+  return sceneModulesPromise;
+}
+
+/** Build a custom studio HDR-like reflection environment locally (zero downloads). */
+function buildStudioEnvironment(THREE: typeof import("three")) {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x16223e);
+
+  const skyPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 24),
+    new THREE.MeshBasicMaterial({ color: 0x89bad4, side: THREE.DoubleSide })
+  );
+  skyPanel.position.set(0, 10, 0);
+  skyPanel.rotation.x = Math.PI / 2;
+  envScene.add(skyPanel);
+
+  // Warm golden-hour key softbox
+  const keyBox = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffe4b0 })
+  );
+  keyBox.position.set(-8, 6, 7);
+  keyBox.lookAt(0, 0, 0);
+  envScene.add(keyBox);
+
+  // Cool verdigris rim softbox
+  const rimBox = new THREE.Mesh(
+    new THREE.PlaneGeometry(9, 6),
+    new THREE.MeshBasicMaterial({ color: 0x8fd2d4 })
+  );
+  rimBox.position.set(9, 4, -6);
+  rimBox.lookAt(0, 0, 0);
+  envScene.add(rimBox);
+
+  // Warm stone ground bounce
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 24),
+    new THREE.MeshBasicMaterial({ color: 0x3b352d, side: THREE.DoubleSide })
+  );
+  ground.position.set(0, -6, 0);
+  ground.rotation.x = -Math.PI / 2;
+  envScene.add(ground);
+
+  return envScene;
+}
+
+export default function CoverageScene({
+  phase,
+  rotation,
+  instant,
+  autoOrbit = true,
+  resetSignal = 0,
+  onRotationChange,
+  onStatusChange,
+}: {
+  phase: CoveragePhase;
+  rotation: number;
+  instant: boolean;
+  autoOrbit?: boolean;
+  resetSignal?: number;
+  onRotationChange: (angle: number) => void;
+  onStatusChange: (status: SceneStatus) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const runtime = useRef<SceneRuntime | null>(null);
-  const latest = useRef({ phase, rotation, instant, onRotationChange });
+  const latest = useRef({ phase, rotation, instant, autoOrbit, onRotationChange });
   const [status, setStatus] = useState<SceneStatus>("loading");
 
-  useEffect(() => { onStatusChange(status); }, [onStatusChange, status]);
-  useEffect(() => { latest.current.onRotationChange = onRotationChange; }, [onRotationChange]);
+  useEffect(() => {
+    onStatusChange(status);
+  }, [onStatusChange, status]);
+
+  useEffect(() => {
+    latest.current.onRotationChange = onRotationChange;
+  }, [onRotationChange]);
 
   useEffect(() => {
     latest.current.phase = phase;
@@ -34,225 +186,418 @@ export default function CoverageScene({ phase, rotation, instant, onRotationChan
   }, [rotation]);
 
   useEffect(() => {
+    latest.current.autoOrbit = autoOrbit;
+    runtime.current?.setAutoOrbit(autoOrbit);
+  }, [autoOrbit]);
+
+  useEffect(() => {
+    if (resetSignal > 0) runtime.current?.resetView();
+  }, [resetSignal]);
+
+  useEffect(() => {
     const element = host.current;
     if (!element) return;
     let cancelled = false;
     let started = false;
     let visible = false;
+    let rafId = 0;
+    let idleId: number | undefined;
     let visibilityUpdate: (() => void) | undefined;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const observer = new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
-      visibilityUpdate?.();
-      if (!visible || started) return;
-      started = true;
-      void initialize();
-    }, { rootMargin: "120px", threshold: 0.01 });
+
+    const preload = () => {
+      if (!cancelled) void loadSceneModules().catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(preload, { timeout: 900 });
+    } else {
+      idleId = window.setTimeout(preload, 200);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        visible = entries[0].isIntersecting;
+        visibilityUpdate?.();
+        if (!visible || started) return;
+        started = true;
+        void initialize();
+      },
+      { rootMargin: "900px 0px", threshold: 0.01 }
+    );
     observer.observe(element);
 
     async function initialize() {
       let renderer: import("three").WebGLRenderer | undefined;
       let release: (() => void) | undefined;
       try {
-        const THREE = await import("three");
-        const { RoundedBoxGeometry } = await import("three/addons/geometries/RoundedBoxGeometry.js");
-        const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
-        const { createCoverageHouse } = await import("./createCoverageHouse");
+        const { THREE, OrbitControls, createCoverageHouse } = await loadSceneModules();
         if (cancelled) return;
+
         const canvas = document.createElement("canvas");
-        const context = canvas.getContext("webgl2", { alpha: true, antialias: true, preserveDrawingBuffer: true });
-        if (!context) { setStatus("fallback"); return; }
-        renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: "low-power" });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        const context = canvas.getContext("webgl2", {
+          alpha: true,
+          antialias: true,
+          preserveDrawingBuffer: true,
+        });
+        if (!context) {
+          setStatus("fallback");
+          return;
+        }
+
+        renderer = new THREE.WebGLRenderer({
+          canvas,
+          context,
+          alpha: true,
+          antialias: true,
+          preserveDrawingBuffer: true,
+          powerPreference: "high-performance",
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = .95;
+        renderer.toneMappingExposure = 1.08;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFShadowMap;
+
         canvas.setAttribute("aria-hidden", "true");
         canvas.dataset.coverageCanvas = "true";
         canvas.style.touchAction = "pan-y";
         element!.appendChild(canvas);
+
         const scene = new THREE.Scene();
-        const studio = new RoomEnvironment();
+
+        // Local studio PMREM reflections
+        const studioScene = buildStudioEnvironment(THREE);
         const pmrem = new THREE.PMREMGenerator(renderer);
-        const environment = pmrem.fromScene(studio, .04);
-        scene.environment = environment.texture; scene.environmentIntensity = .65;
-        studio.dispose(); pmrem.dispose();
-        const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 60);
-        const world = new THREE.Group();
-        scene.add(world);
-        scene.add(new THREE.HemisphereLight(0xc5e6ff, 0x334268, 1.5));
-        const sunlight = new THREE.DirectionalLight(0xffe7b8, 3.2);
-        sunlight.position.set(-3, 7, 5);
-        sunlight.castShadow = true;
-        sunlight.shadow.mapSize.set(1024, 1024);
-        sunlight.shadow.camera.left = -5; sunlight.shadow.camera.right = 5;
-        sunlight.shadow.camera.bottom = -5; sunlight.shadow.camera.top = 5;
-        sunlight.shadow.normalBias = 0.015; sunlight.shadow.bias = -0.0002;
-        scene.add(sunlight);
-        const rim = new THREE.DirectionalLight(0x9cbcdf, 1.3);
-        rim.position.set(5, 4, -5); scene.add(rim);
-        const cream = new THREE.MeshStandardMaterial({ color: 0xffedca, roughness: 0.65 });
-        const navy = new THREE.MeshStandardMaterial({ color: 0x264869, roughness: 0.35, metalness: 0.25 });
-        const gold = new THREE.MeshStandardMaterial({ color: 0xeac785, roughness: 0.3, metalness: 0.55 });
-        const windowLight = new THREE.MeshStandardMaterial({ color: 0xffd991, emissive: 0xffc471, emissiveIntensity: 0.3 });
-        function box(w: number, h: number, d: number, material: import("three").Material, x: number, y: number, z: number, parent: import("three").Object3D = world) {
-          const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(0.045, w / 4, h / 4, d / 4)), material);
-          mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh;
-        }
-        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.55, 0.3, 72), navy);
-        plinth.position.y = 0; plinth.receiveShadow = true; world.add(plinth);
-        const ground = new THREE.MeshStandardMaterial({ color: 0x899185, roughness: .95 });
-        const lawn = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.09, 72), ground);
-        lawn.position.y = 0.2; lawn.receiveShadow = true; world.add(lawn);
-        const orbit = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.012, 6, 100), gold);
-        orbit.rotation.x = Math.PI / 2; orbit.position.y = 0.12; world.add(orbit);
-        world.add(createCoverageHouse());
-        box(0.5, 0.52, 0.36, navy, -1.6, 0.55, 0.25);
-        box(0.32, 0.08, 0.02, cream, -1.6, 0.58, 0.44);
-        box(0.08, 0.32, 0.02, cream, -1.6, 0.58, 0.45);
-        const bagHandle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 8, 20, Math.PI), gold);
-        bagHandle.position.set(-1.6, 0.83, 0.25); world.add(bagHandle);
-        const clock = new THREE.Group();
-        const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.26, 32), cream);
-        const clockRim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 8, 32), gold);
-        clock.add(clockFace, clockRim);
-        box(0.12, 0.025, 0.018, navy, 0.05, 0, 0.02, clock);
-        box(0.025, 0.13, 0.018, navy, 0, 0.055, 0.025, clock);
-        clock.position.set(1.6, 0.95, -1.15); clock.rotation.y = 0.3; world.add(clock);
-        const gapMarker = new THREE.Group();
-        const markerFace = new THREE.Mesh(new THREE.CircleGeometry(0.19, 32), gold);
-        const markerRim = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.016, 8, 32), windowLight);
-        gapMarker.add(markerFace, markerRim);
-        box(0.025, 0.13, 0.02, navy, 0, 0.035, 0.025, gapMarker);
-        box(0.028, 0.028, 0.02, navy, 0, -0.085, 0.025, gapMarker);
-        gapMarker.position.set(-1.85, 1.1, 1.45); gapMarker.rotation.y = 0.3; world.add(gapMarker);
-        const panels: import("three").Group[] = [];
-        for (let i = 0; i < 6; i++) {
-          const panel = new THREE.Group();
-          const angle = i * Math.PI / 3;
-          const surface = new THREE.Mesh(new THREE.SphereGeometry(2.16, 28, 18, angle + 0.045, Math.PI / 3 - 0.09, 0.05, Math.PI / 2 - 0.05), new THREE.MeshPhysicalMaterial({ color: i === 0 ? 0xf0b963 : 0x8dd5f7, transparent: true, opacity: 0.12, roughness: 0.12, metalness: 0.15, clearcoat: 1, envMapIntensity: 1.4, side: THREE.DoubleSide, depthWrite: false }));
-          panel.add(surface);
-          const edgeMaterial = new THREE.LineBasicMaterial({ color: i === 0 ? 0xffd085 : 0xafe2ff, transparent: true, opacity: i === 0 ? 0.95 : 0.75 });
-          for (const phi of [angle + 0.045, angle + Math.PI / 3 - 0.045]) {
-            const points = Array.from({ length: 26 }, (_, j) => { const theta = 0.05 + (Math.PI / 2 - 0.05) * j / 25; return new THREE.Vector3(-2.16 * Math.cos(phi) * Math.sin(theta), 2.16 * Math.cos(theta), 2.16 * Math.sin(phi) * Math.sin(theta)); });
-            panel.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), edgeMaterial));
+        const envTarget = pmrem.fromScene(studioScene, 0.035);
+        scene.environment = envTarget.texture;
+        scene.environmentIntensity = 0.85;
+        studioScene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+            else obj.material.dispose();
           }
-          const arc = Array.from({ length: 28 }, (_, j) => { const phi = angle + 0.045 + (Math.PI / 3 - 0.09) * j / 27; return new THREE.Vector3(-2.16 * Math.cos(phi), 0, 2.16 * Math.sin(phi)); });
-          panel.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arc), edgeMaterial));
-          panel.userData.angle = angle + Math.PI / 6;
-          world.add(panel); panels.push(panel);
-        }
-        function paper(title: string, index: number) {
-          const group = new THREE.Group();
-          box(0.85, 1.06, 0.055, cream, 0, 0, 0, group);
-          const label = document.createElement("canvas"); label.width = 384; label.height = 480;
-          const drawing = label.getContext("2d")!;
-          drawing.fillStyle = "#fff2d9"; drawing.fillRect(0, 0, 384, 480);
-          drawing.fillStyle = "#214675"; drawing.font = "600 23px sans-serif"; drawing.fillText("QUESTION FILE", 30, 48);
-          drawing.fillStyle = "#a67d3e"; drawing.font = "600 19px sans-serif"; drawing.fillText(title, 30, 108);
-          for (let line = 0; line < 5; line++) { drawing.fillStyle = line === index ? "#e7c78c" : "#d3d6d2"; drawing.fillRect(30, 160 + line * 32, line % 2 ? 240 : 300, 9); }
-          drawing.fillStyle = "#526a82"; drawing.font = "17px sans-serif"; drawing.fillText("SOURCE PENDING", 30, 421);
-          const texture = new THREE.CanvasTexture(label); texture.colorSpace = THREE.SRGBColorSpace;
-          const ink = new THREE.Mesh(new THREE.PlaneGeometry(0.83, 1.04), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
-          ink.position.z = 0.03; group.add(ink); world.add(group); return group;
-        }
-        const papers = ["ROOM LIMITS", "WAITING PERIODS", "COST SHARING"].map(paper);
-        const beacons = new THREE.Group();
-        for (const x of [-1.8, 1.8]) {
-          const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), gold); beacon.position.set(x, 0.42, -1.2); beacons.add(beacon);
-        }
-        world.add(beacons);
-        const moving = [...panels, ...papers];
-        let settled = true;
+        });
+        pmrem.dispose();
+
+        const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
+        const basePos = new THREE.Vector3(6.2, 4.35, 7.65);
+        const targetVec = new THREE.Vector3(0, 1.02, 0);
+        camera.position.copy(basePos);
+
+        const controls = new OrbitControls(camera, canvas);
+        controls.target.copy(targetVec);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.065;
+        controls.enableZoom = false; // Never hijack page scroll
+        controls.enablePan = false;
+        controls.minPolarAngle = 0.42;
+        controls.maxPolarAngle = Math.PI / 2 - 0.06;
+        controls.autoRotate = latest.current.autoOrbit && !preference.matches;
+        controls.autoRotateSpeed = 0.48;
+        controls.update();
+
+        // ── Studio Architectural Lighting Rig ─────────────────────────────────
+        scene.add(new THREE.HemisphereLight(0xbde2f5, 0x26324d, 1.35));
+
+        const keyLight = new THREE.DirectionalLight(0xffdfb0, 3.4);
+        keyLight.position.set(-4.8, 7.6, 5.2);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(2048, 2048);
+        keyLight.shadow.camera.left = -4.6;
+        keyLight.shadow.camera.right = 4.6;
+        keyLight.shadow.camera.top = 4.6;
+        keyLight.shadow.camera.bottom = -4.6;
+        keyLight.shadow.camera.near = 1;
+        keyLight.shadow.camera.far = 22;
+        keyLight.shadow.normalBias = 0.018;
+        keyLight.shadow.bias = -0.00025;
+        scene.add(keyLight);
+
+        // Cool Verdigris rim light tracing roof seams & canopy glass
+        const rimLight = new THREE.DirectionalLight(0x8bc9cc, 1.55);
+        rimLight.position.set(5.4, 4.2, -5.8);
+        scene.add(rimLight);
+
+        // Warm interior practical fill spilling onto the front timber deck
+        const interiorPoint = new THREE.PointLight(0xffb866, 2.2, 5.4, 1.8);
+        interiorPoint.position.set(0.25, 0.9, 0.55);
+        scene.add(interiorPoint);
+
+        const porchPoint = new THREE.PointLight(0xffcc80, 1.2, 3.2, 2.0);
+        porchPoint.position.set(-0.78, 0.95, 0.85);
+        scene.add(porchPoint);
+
+        // ── Procedural HD Residence & Diorama ─────────────────────────────────
+        const { root, handles } = createCoverageHouse();
+        scene.add(root);
+
+        const { canopyPanels, dossiers, waterMaterial, interiorGlowMaterials, sconceMaterials, motes } = handles;
+        const moving = [...canopyPanels, ...dossiers];
+
         let transitionStart = 0;
-        let startPositions = moving.map(object => object.position.clone());
-        let startRotations = moving.map(object => object.rotation.clone());
-        let targets = moving.map(object => object.position.clone());
-        let targetRotations = moving.map(object => object.rotation.clone());
-        const render = () => { if (!cancelled && visible && document.visibilityState !== "hidden") renderer!.render(scene, camera); };
-        function easeStep(t: number) {
-          const curve = (u: number, p1: number, p2: number) => 3 * (1 - u) ** 2 * u * p1 + 3 * (1 - u) * u ** 2 * p2 + u ** 3;
-          let lo = 0, hi = 1;
-          for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (curve(mid, 0.22, 0.36) < t) lo = mid; else hi = mid; }
-          return t >= 1 ? 1 : curve((lo + hi) / 2, 1, 1);
+        let transitioning = false;
+        let startPositions = moving.map((obj) => obj.position.clone());
+        let startRotations = moving.map((obj) => obj.rotation.clone());
+        let targets = moving.map((obj) => obj.position.clone());
+        let targetRotations = moving.map((obj) => obj.rotation.clone());
+
+        function easeOutCubic(t: number) {
+          return 1 - Math.pow(1 - t, 3);
         }
-        function stopLoop() { renderer!.setAnimationLoop(null); }
-        function frame() {
-          if (!visible || document.visibilityState === "hidden") { stopLoop(); return; }
-          const t = preference.matches ? 1 : Math.min((performance.now() - transitionStart) / 650, 1);
-          const amount = easeStep(t);
-          moving.forEach((object, i) => {
-            object.position.lerpVectors(startPositions[i], targets[i], amount);
-            object.rotation.set(THREE.MathUtils.lerp(startRotations[i].x, targetRotations[i].x, amount), THREE.MathUtils.lerp(startRotations[i].y, targetRotations[i].y, amount), THREE.MathUtils.lerp(startRotations[i].z, targetRotations[i].z, amount));
-          });
-          render();
-          if (t === 1) { settled = true; element!.dataset.motionState = "still"; stopLoop(); }
-        }
+
         function setPhase(next: CoveragePhase, animate: boolean) {
           const mode = phaseIndex[next];
-          startPositions = moving.map(object => object.position.clone()); startRotations = moving.map(object => object.rotation.clone());
-          targets = panels.map((panel, i) => {
+          startPositions = moving.map((obj) => obj.position.clone());
+          startRotations = moving.map((obj) => obj.rotation.clone());
+
+          targets = canopyPanels.map((panel, i) => {
             const angle = panel.userData.angle as number;
-            const distance = mode === 0 ? 0.28 + i % 3 * 0.12 : mode === 1 ? 0.72 : i === 0 ? 0.8 : 0;
-            return new THREE.Vector3(-Math.cos(angle) * distance, 0.33 + (mode === 1 ? 0.16 : mode === 0 ? i % 2 * 0.16 : 0), Math.sin(angle) * distance);
+            const distance =
+              mode === 0
+                ? 0.22 + (i % 3) * 0.14
+                : mode === 1
+                  ? 0.84
+                  : i === 0
+                    ? 0.92
+                    : 0;
+            const lift =
+              mode === 1 ? 0.24 : mode === 0 ? (i % 2) * 0.18 : i === 0 ? 0.16 : 0;
+            return new THREE.Vector3(
+              -Math.cos(angle) * distance,
+              0.31 + lift,
+              Math.sin(angle) * distance
+            );
           });
-          targetRotations = panels.map((_, i) => new THREE.Euler(0, 0, mode === 0 ? (i % 2 ? -0.06 : 0.06) : 0));
-          papers.forEach((_, i) => {
-            targets.push(new THREE.Vector3((i - 1) * (mode === 0 ? 2.15 : 1.7), mode === 0 ? 1.5 + i % 2 * 0.5 : mode === 1 ? 1.2 : 0.82, mode === 0 ? -0.3 : mode === 1 ? 2.2 : 2.45));
-            targetRotations.push(new THREE.Euler(mode === 2 ? -0.18 : 0, mode === 0 ? -0.35 : 0.3, mode === 0 ? (i - 1) * 0.3 : 0));
+
+          targetRotations = canopyPanels.map(
+            (_, i) => new THREE.Euler(0, 0, mode === 0 ? (i % 2 ? -0.05 : 0.05) : 0)
+          );
+
+          dossiers.forEach((_, i) => {
+            targets.push(
+              new THREE.Vector3(
+                mode === 0
+                  ? (i - 1) * 2.55
+                  : mode === 1
+                    ? (i - 1) * 1.98
+                    : (i - 1) * 1.48,
+                mode === 0 ? 1.45 + (i % 2) * 0.42 : mode === 1 ? 1.38 : 0.92,
+                mode === 0 ? -0.25 + i * 0.2 : mode === 1 ? 2.58 : 2.68
+              )
+            );
+            targetRotations.push(
+              new THREE.Euler(
+                mode === 2 ? -0.14 : 0,
+                mode === 0 ? 0.35 + (i - 1) * 0.2 : 0.48 + (i - 1) * -0.06,
+                mode === 0 ? (i - 1) * 0.12 : 0
+              )
+            );
           });
+
           element!.dataset.scenePhase = next;
           if (!animate || preference.matches || !visible) {
-            moving.forEach((object, i) => { object.position.copy(targets[i]); object.rotation.copy(targetRotations[i]); });
-            settled = true; element!.dataset.motionState = "still"; stopLoop(); render(); return;
+            moving.forEach((obj, i) => {
+              obj.position.copy(targets[i]);
+              obj.rotation.copy(targetRotations[i]);
+            });
+            transitioning = false;
+            element!.dataset.motionState = "still";
+            renderer!.render(scene, camera);
+            return;
           }
-          settled = false; transitionStart = performance.now(); element!.dataset.motionState = "transition"; renderer!.setAnimationLoop(frame);
+
+          transitioning = true;
+          transitionStart = performance.now();
+          element!.dataset.motionState = "transition";
         }
-        function setRotation(angle: number) { world.rotation.y = angle; element!.dataset.sceneRotation = String(angle); render(); }
+
+        function setRotation(angle: number) {
+          root.rotation.y = angle;
+          element!.dataset.sceneRotation = String(angle);
+        }
+
+        function setAutoOrbit(enabled: boolean) {
+          controls.autoRotate = enabled && !preference.matches;
+        }
+
+        function resetView() {
+          camera.position.copy(basePos);
+          controls.target.copy(targetVec);
+          root.rotation.y = 0;
+          controls.update();
+          latest.current.onRotationChange(0);
+        }
+
         const resize = () => {
-          const width = element!.clientWidth, height = element!.clientHeight;
+          const width = element!.clientWidth;
+          const height = element!.clientHeight;
           if (!width || !height) return;
-          renderer!.setSize(width, height, false); camera.aspect = width / height;
-          const scale = Math.max(1, 1.22 / camera.aspect);
-          camera.position.set(5.1 * scale, 4 * scale, 7.1 * scale); camera.lookAt(0, 0.95, 0); camera.updateProjectionMatrix(); render();
+          renderer!.setSize(width, height, false);
+          camera.aspect = width / height;
+          const scale = Math.max(1, 1.18 / camera.aspect);
+          const dist = basePos.clone().multiplyScalar(scale);
+          if (Math.abs(camera.position.length() - dist.length()) > 0.2) {
+            camera.position.copy(dist);
+          }
+          camera.updateProjectionMatrix();
         };
-        const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(element!);
-        visibilityUpdate = () => { if (!visible || document.visibilityState === "hidden") stopLoop(); else if (!settled) renderer!.setAnimationLoop(frame); else render(); };
+
+        const resizeObserver = new ResizeObserver(resize);
+        resizeObserver.observe(element!);
+
+        const startTime = performance.now();
+        const renderLoop = () => {
+          if (cancelled || !visible || document.visibilityState === "hidden") return;
+          const elapsed = (performance.now() - startTime) * 0.001;
+
+          if (transitioning) {
+            const t = preference.matches
+              ? 1
+              : Math.min((performance.now() - transitionStart) / 760, 1);
+            const eased = easeOutCubic(t);
+            moving.forEach((obj, i) => {
+              obj.position.lerpVectors(startPositions[i], targets[i], eased);
+              obj.rotation.set(
+                THREE.MathUtils.lerp(startRotations[i].x, targetRotations[i].x, eased),
+                THREE.MathUtils.lerp(startRotations[i].y, targetRotations[i].y, eased),
+                THREE.MathUtils.lerp(startRotations[i].z, targetRotations[i].z, eased)
+              );
+            });
+            if (t >= 1) {
+              transitioning = false;
+              element!.dataset.motionState = "still";
+            }
+          }
+
+          if (!preference.matches) {
+            // Subtle architectural life: gentle mote drift, warm lighting breathe, calm water sheen
+            motes.rotation.y = elapsed * 0.045;
+            const pulse = 0.88 + Math.sin(elapsed * 1.45) * 0.1;
+            interiorGlowMaterials.forEach((m, idx) => {
+              m.emissiveIntensity = idx === 0 ? 0.95 * pulse : 1.15 * pulse;
+            });
+            sconceMaterials.forEach((m) => {
+              m.emissiveIntensity = 2.0 + Math.sin(elapsed * 2.1) * 0.18;
+            });
+            waterMaterial.roughness = 0.045 + Math.sin(elapsed * 1.8) * 0.014;
+            if (!transitioning) {
+              dossiers.forEach((doc, idx) => {
+                doc.position.y = targets[canopyPanels.length + idx].y + Math.sin(elapsed * 1.3 + idx * 1.7) * 0.032;
+              });
+            }
+          }
+
+          controls.update();
+          renderer!.render(scene, camera);
+        };
+
+        const startLoop = () => {
+          if (visible && document.visibilityState !== "hidden") {
+            renderer!.setAnimationLoop(renderLoop);
+          }
+        };
+        const stopLoop = () => renderer!.setAnimationLoop(null);
+
+        visibilityUpdate = () => {
+          if (!visible || document.visibilityState === "hidden") stopLoop();
+          else startLoop();
+        };
         document.addEventListener("visibilitychange", visibilityUpdate);
-        const motionChange = () => { if (preference.matches) setPhase(latest.current.phase, false); };
-        preference.addEventListener("change", motionChange);
-        const contextLost = (event: Event) => { event.preventDefault(); stopLoop(); setStatus("fallback"); };
-        canvas.addEventListener("webglcontextlost", contextLost);
-        let dragging = false, previousX = 0;
-        const pointerDown = (event: PointerEvent) => { if (event.pointerType !== "mouse" || event.button !== 0 || preference.matches) return; dragging = true; previousX = event.clientX; canvas.setPointerCapture(event.pointerId); };
-        const pointerMove = (event: PointerEvent) => { if (!dragging || preference.matches) return; setRotation(THREE.MathUtils.clamp(world.rotation.y + (event.clientX - previousX) * 0.007, -0.85, 0.85)); previousX = event.clientX; };
-        const pointerUp = () => { if (dragging) latest.current.onRotationChange(world.rotation.y); dragging = false; };
-        canvas.addEventListener("pointerdown", pointerDown); canvas.addEventListener("pointermove", pointerMove); canvas.addEventListener("pointerup", pointerUp); canvas.addEventListener("pointercancel", pointerUp);
-        release = () => {
-          stopLoop(); resizeObserver.disconnect(); preference.removeEventListener("change", motionChange);
-          document.removeEventListener("visibilitychange", visibilityUpdate!);
-          canvas.removeEventListener("webglcontextlost", contextLost); canvas.removeEventListener("pointerdown", pointerDown); canvas.removeEventListener("pointermove", pointerMove); canvas.removeEventListener("pointerup", pointerUp); canvas.removeEventListener("pointercancel", pointerUp);
-          const geometries = new Set<import("three").BufferGeometry>(), materials = new Set<import("three").Material>(), textures = new Set<import("three").Texture>();
-          scene.traverse((object) => { if (object instanceof THREE.Mesh || object instanceof THREE.Line) { geometries.add(object.geometry); for (const material of Array.isArray(object.material) ? object.material : [object.material]) { materials.add(material); for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value); } } });
-          environment.dispose(); textures.forEach(texture => texture.dispose()); geometries.forEach(geometry => geometry.dispose()); materials.forEach(material => material.dispose());
-          renderer!.dispose(); renderer!.forceContextLoss(); canvas.remove();
+
+        const motionChange = () => {
+          controls.autoRotate = latest.current.autoOrbit && !preference.matches;
+          if (preference.matches) setPhase(latest.current.phase, false);
         };
-        runtime.current = { setPhase, setRotation, dispose: release };
-        setRotation(latest.current.rotation); setPhase(latest.current.phase, false); resize();
-        setStatus("ready");
+        preference.addEventListener("change", motionChange);
+
+        const contextLost = (event: Event) => {
+          event.preventDefault();
+          stopLoop();
+          setStatus("fallback");
+        };
+        canvas.addEventListener("webglcontextlost", contextLost);
+
+        release = () => {
+          stopLoop();
+          controls.dispose();
+          resizeObserver.disconnect();
+          preference.removeEventListener("change", motionChange);
+          document.removeEventListener("visibilitychange", visibilityUpdate!);
+          canvas.removeEventListener("webglcontextlost", contextLost);
+
+          const geometries = new Set<import("three").BufferGeometry>();
+          const materials = new Set<import("three").Material>();
+          const textures = new Set<import("three").Texture>();
+          scene.traverse((obj) => {
+            if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
+              geometries.add(obj.geometry);
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (const m of mats) {
+                materials.add(m);
+                for (const val of Object.values(m)) {
+                  if (val instanceof THREE.Texture) textures.add(val);
+                }
+              }
+            }
+          });
+          handles.disposeTextures();
+          envTarget.dispose();
+          textures.forEach((tex) => tex.dispose());
+          geometries.forEach((geo) => geo.dispose());
+          materials.forEach((mat) => mat.dispose());
+          renderer!.dispose();
+          renderer!.forceContextLoss();
+          canvas.remove();
+        };
+
+        runtime.current = { setPhase, setRotation, setAutoOrbit, resetView, dispose: release };
+        setRotation(latest.current.rotation);
+        setPhase(latest.current.phase, false);
+        resize();
+
+        // Force first full-resolution shadow + PMREM frame before crossfade reveal.
+        renderer.render(scene, camera);
+        startLoop();
+        rafId = window.requestAnimationFrame(() => {
+          if (!cancelled) setStatus("ready");
+        });
       } catch {
         release?.();
-        if (!release) { renderer?.dispose(); renderer?.forceContextLoss(); renderer?.domElement.remove(); }
+        if (!release) {
+          renderer?.dispose();
+          renderer?.forceContextLoss();
+          renderer?.domElement.remove();
+        }
         if (!cancelled) setStatus("fallback");
       }
     }
-    return () => { cancelled = true; observer.disconnect(); runtime.current?.dispose(); runtime.current = null; };
+
+    return () => {
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (idleId !== undefined) {
+        if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
+        else window.clearTimeout(idleId);
+      }
+      observer.disconnect();
+      runtime.current?.dispose();
+      runtime.current = null;
+    };
   }, []);
 
-  return <div ref={host} className={styles.scene} data-scene-status={status}>
-    {status !== "ready" && <SceneBlueprint phase={phase} />}
-    <span className={styles.sceneStatus}>{status === "ready" ? "INTERACTIVE 3D STUDY" : status === "fallback" ? "ILLUSTRATED STUDY · 3D UNAVAILABLE" : "ILLUSTRATED STUDY · 3D LOADS IN VIEW"}</span>
-  </div>;
+  return (
+    <div ref={host} className={styles.scene} data-scene-status={status}>
+      {status === "fallback" && <SceneBlueprint phase={phase} />}
+      {status === "loading" && <SceneLoadingStage />}
+      <span className={styles.sceneStatus}>
+        {status === "ready"
+          ? "HD 3D · DRAG 360°"
+          : status === "fallback"
+            ? "ILLUSTRATED STUDY · 3D UNAVAILABLE"
+            : "PREPARING HD 3D"}
+      </span>
+    </div>
+  );
 }

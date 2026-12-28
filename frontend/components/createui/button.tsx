@@ -3,12 +3,79 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { Slot } from "radix-ui"
 
 import { cn } from "@/lib/utils"
-import { Spinner, type SpinnerProps } from "@/components/createui/spinner"
+import type { SpinnerProps } from "@/components/createui/spinner"
+
+const BUTTON_SPINNER_SIZE = {
+  xs: "size-3",
+  sm: "size-4",
+  md: "size-5",
+  lg: "size-6",
+} as const
+
+const BUTTON_SPINNER_STROKE = { xs: 1, sm: 1.5, md: 1.75, lg: 2 } as const
+
+/** Style-tag-free spinner for buttons (uses @property/keyframes in globals.css so button.textContent stays clean). */
+function ButtonSpinner({
+  variant = "primary",
+  size = "md",
+}: {
+  variant?: SpinnerProps["variant"]
+  size?: NonNullable<SpinnerProps["size"]>
+}) {
+  const stroke = BUTTON_SPINNER_STROKE[size]
+  const ringMask = `radial-gradient(circle closest-side at center, transparent calc(100% - ${stroke}px), #000 calc(100% - ${stroke}px), #000 100%, transparent 100%)`
+  const colorClass =
+    variant === "inverse-static"
+      ? "text-white"
+      : variant === "inverse"
+        ? "text-static-white"
+        : variant === "inverse-soft"
+          ? "text-medium"
+          : variant === "danger"
+            ? "text-error-base"
+            : variant === "success"
+              ? "text-success-base"
+              : variant === "neutral"
+                ? "text-static-black"
+                : variant === "neutral-soft"
+                  ? "text-heavy"
+                  : "text-primary-base"
+
+  return (
+    <span
+      role="status"
+      aria-label="Loading"
+      data-slot="spinner"
+      data-variant={variant}
+      data-size={size}
+      className={cn("inline-block shrink-0 overflow-hidden rounded-full align-middle", BUTTON_SPINNER_SIZE[size], colorClass)}
+    >
+      <span
+        className="relative block size-full"
+        style={{
+          animation:
+            "spinner-rotate 3s linear infinite, spinner-arc-pulse-long 2.25s cubic-bezier(0.42, 0, 0.58, 1) infinite",
+        }}
+      >
+        <span
+          data-slot="spinner-arc"
+          className="absolute inset-0 block"
+          style={{
+            background:
+              "conic-gradient(from var(--spinner-arc-start) at 50% 50%, rgb(from currentColor r g b / 0) 0%, currentColor calc(var(--spinner-arc-fade) * 0.6), currentColor var(--spinner-arc-fade), rgb(from currentColor r g b / 0) var(--spinner-arc-fade), rgb(from currentColor r g b / 0) 100%)",
+            WebkitMaskImage: ringMask,
+            maskImage: ringMask,
+          }}
+        />
+      </span>
+    </span>
+  )
+}
 
 const buttonVariants = cva(
   [
     // base
-    "inline-flex items-center justify-center !font-semibold select-none cursor-pointer overflow-hidden outline-2 outline-transparent",
+    "inline-flex max-w-full items-center justify-center !font-semibold select-none cursor-pointer overflow-hidden outline-2 outline-transparent",
     // transition
     "transition-[color,background-color,border-color,box-shadow,opacity,scale]",
     // active
@@ -694,7 +761,7 @@ function Button({
   if (iconOnly) {
     content = loading ? (
       <>
-        <Spinner variant={spinnerVariant} size={spinnerSize} />
+        <ButtonSpinner variant={spinnerVariant} size={spinnerSize} />
         <span className="sr-only">Loading</span>
       </>
     ) : (
@@ -719,7 +786,7 @@ function Button({
     )
     content = (
       <>
-        {loading && <Spinner variant={spinnerVariant} size={spinnerSize} />}
+        {loading && <ButtonSpinner variant={spinnerVariant} size={spinnerSize} />}
         {label}
       </>
     )
@@ -767,7 +834,7 @@ function ButtonLabel({ className, size = "lg", ...props }: ButtonLabelProps) {
       className={cn(
         size === "xs" || size === "sm"
           ? "px-0.5"
-          : "px-component-xs whitespace-nowrap",
+          : "px-component-xs min-w-0 max-w-full whitespace-normal text-center sm:whitespace-nowrap sm:text-start",
         className
       )}
       {...props}

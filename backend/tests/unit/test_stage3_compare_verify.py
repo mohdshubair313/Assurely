@@ -333,8 +333,8 @@ class TestEligibility:
         assert not _check_eligibility(_make_terms(entry_age_max=65), {"age": 70})
 
     def test_no_age_in_profile_assumed_eligible(self) -> None:
-        """Cannot determine eligibility without age — assume eligible."""
-        assert _check_eligibility(_make_terms(), {})
+        """Cannot determine eligibility without age — return unknown (None)."""
+        assert _check_eligibility(_make_terms(), {}) is None
 
 
 # ── Full Node Integration ─────────────────────────────────────────────────────

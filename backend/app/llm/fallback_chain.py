@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any
 
 from app.core.config import get_settings
@@ -52,7 +53,8 @@ def get_providers(
 
     Task types:
       - "general", "intake", "router": Groq primary -> Gemini -> OpenRouter
-      - "long_context", "compare_verify", "guardrail": Gemini primary -> Groq -> OpenRouter
+      - "long_context", "compare_verify", "guardrail", "explanation_report",
+        "claim_support": Gemini primary -> Groq -> OpenRouter
     """
     groq = GroqProvider()
     gemini = GeminiProvider()
@@ -69,7 +71,13 @@ def get_providers(
             others = [p for p in [groq, gemini, openrouter] if p != primary]
             return [primary] + others
 
-    if task_type in ("long_context", "compare_verify", "guardrail"):
+    if task_type in (
+        "long_context",
+        "compare_verify",
+        "guardrail",
+        "explanation_report",
+        "claim_support",
+    ):
         return [gemini, groq, openrouter]
 
     return [groq, gemini, openrouter]
@@ -124,11 +132,19 @@ async def llm_call(
     settings = get_settings()
     providers = get_providers(task_type, preferred_provider)
     max_retries = settings.llm_max_retries
-    timeout = settings.llm_timeout_seconds
+    timeout = max(0.1, float(settings.llm_timeout_seconds))
+    # Bound the entire retry + fallback chain so one HTTP turn cannot hang for minutes.
+    turn_budget_seconds = min(max(timeout * 2.0, 45.0), 75.0)
+    deadline = time.monotonic() + turn_budget_seconds
 
     attempt_errors: list[dict[str, Any]] = []
 
     for provider in providers:
+        if deadline - time.monotonic() <= 0.1:
+            attempt_errors.append(
+                {"provider": provider.name, "error": "Per-turn LLM deadline exhausted"}
+            )
+            break
         # Check if provider has credentials configured
         if isinstance(provider, GroqProvider) and not settings.groq_api_key:
             attempt_errors.append({"provider": provider.name, "error": "GROQ_API_KEY not set"})
@@ -143,6 +159,12 @@ async def llm_call(
             continue
 
         for attempt in range(max_retries + 1):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.1:
+                attempt_errors.append(
+                    {"provider": provider.name, "error": "Per-turn LLM deadline exhausted"}
+                )
+                break
             try:
                 logger.info(
                     "Attempting LLM call with provider=%s attempt=%d/%d task_type=%s session=%s",
@@ -170,7 +192,7 @@ async def llm_call(
                         messages=formatted_messages,
                         temperature=temperature,
                         max_tokens=max_tokens,
-                        timeout=timeout,
+                        timeout=min(timeout, remaining),
                     )
                     if not result.content.strip():
                         raise ProviderError(provider.name, "Provider returned empty content")
@@ -208,6 +230,11 @@ async def llm_call(
                 )
                 if attempt < max_retries:
                     backoff = 1.5 * (2**attempt)
+                    if deadline - time.monotonic() <= backoff + 0.1:
+                        attempt_errors.append(
+                            {"provider": provider.name, "error": str(e), "rate_limited": True}
+                        )
+                        break
                     await asyncio.sleep(backoff)
                 else:
                     attempt_errors.append(
@@ -232,6 +259,9 @@ async def llm_call(
                 )
                 if attempt < max_retries:
                     backoff = 1.0 * (2**attempt)
+                    if deadline - time.monotonic() <= backoff + 0.1:
+                        attempt_errors.append({"provider": provider.name, "error": str(e)})
+                        break
                     await asyncio.sleep(backoff)
                 else:
                     attempt_errors.append({"provider": provider.name, "error": str(e)})

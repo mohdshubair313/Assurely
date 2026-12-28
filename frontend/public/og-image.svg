@@ -1,0 +1,209 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Celestial navy editorial gradient -->
+    <linearGradient id="skyBg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B3880" />
+      <stop offset="52%" stop-color="#092F72" />
+      <stop offset="100%" stop-color="#061A36" />
+    </linearGradient>
+
+    <!-- Subtle warm horizon luminescence on upper-left -->
+    <radialGradient id="topGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(260 110) rotate(25) scale(640 420)">
+      <stop offset="0%" stop-color="#1E55A3" stop-opacity="0.48" />
+      <stop offset="60%" stop-color="#0B3880" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#092F72" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Soft gold atmospheric halo behind folio -->
+    <radialGradient id="folioHalo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(915 300) rotate(90) scale(290 290)">
+      <stop offset="0%" stop-color="#5BA9D8" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#E7C47E" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#071E3D" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Mark gradients -->
+    <linearGradient id="markLens" x1="15" y1="14" x2="33" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9AD8F5" />
+      <stop offset="55%" stop-color="#5BA9D8" />
+      <stop offset="100%" stop-color="#187CB8" />
+    </linearGradient>
+    <linearGradient id="markGold" x1="28" y1="8" x2="38" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0CF" />
+      <stop offset="55%" stop-color="#E7C47E" />
+      <stop offset="100%" stop-color="#C98D32" />
+    </linearGradient>
+
+    <!-- Folio card gradient -->
+    <linearGradient id="cardFront" x1="765" y1="152" x2="1095" y2="478" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBF1" />
+      <stop offset="100%" stop-color="#F2E4C8" />
+    </linearGradient>
+    <linearGradient id="cardBack" x1="740" y1="120" x2="1040" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#133D7D" />
+      <stop offset="100%" stop-color="#0B2752" />
+    </linearGradient>
+
+    <!-- Subtle clip for grid -->
+    <clipPath id="canvasClip">
+      <rect width="1200" height="630" rx="0" />
+    </clipPath>
+
+    <!-- Gold hairline divider -->
+    <linearGradient id="goldRule" x1="72" y1="0" x2="1128" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E7C47E" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#7EC8F0" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#E7C47E" stop-opacity="0.22" />
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#canvasClip)">
+    <!-- Base sky -->
+    <rect width="1200" height="630" fill="url(#skyBg)" />
+    <rect width="1200" height="630" fill="url(#topGlow)" />
+    <rect width="1200" height="630" fill="url(#folioHalo)" />
+
+    <!-- Architectural hairline blueprint grid -->
+    <g stroke="#DCEBFF" stroke-opacity="0.055" stroke-width="1">
+      <line x1="72" y1="0" x2="72" y2="630" />
+      <line x1="280" y1="0" x2="280" y2="630" />
+      <line x1="488" y1="0" x2="488" y2="630" />
+      <line x1="696" y1="0" x2="696" y2="630" />
+      <line x1="904" y1="0" x2="904" y2="630" />
+      <line x1="1128" y1="0" x2="1128" y2="630" />
+      <line x1="0" y1="72" x2="1200" y2="72" />
+      <line x1="0" y1="212" x2="1200" y2="212" />
+      <line x1="0" y1="352" x2="1200" y2="352" />
+      <line x1="0" y1="492" x2="1200" y2="492" />
+      <line x1="0" y1="556" x2="1200" y2="556" />
+    </g>
+
+    <!-- Outer inset editorial frame -->
+    <rect x="28" y="28" width="1144" height="574" rx="22" stroke="#FFF0CF" stroke-opacity="0.14" stroke-width="1.2" />
+
+    <!-- Celestial observatory orbit rings on right -->
+    <g stroke="#9AD8F5" stroke-opacity="0.18" fill="none">
+      <circle cx="916" cy="296" r="218" stroke-width="1" stroke-dasharray="4 7" />
+      <circle cx="916" cy="296" r="168" stroke-width="1" stroke-opacity="0.14" />
+      <ellipse cx="916" cy="296" rx="262" ry="96" transform="rotate(-14 916 296)" stroke="#E7C47E" stroke-opacity="0.2" stroke-width="1" />
+    </g>
+
+    <!-- Subtle constellation beacons -->
+    <g fill="#E7C47E">
+      <path d="M680 96 L683.2 106.8 L694 110 L683.2 113.2 L680 124 L676.8 113.2 L666 110 L676.8 106.8 Z" opacity="0.72" />
+      <path d="M1098 118 L1100.1 125 L1107 127 L1100.1 129 L1098 136 L1095.9 129 L1089 127 L1095.9 125 Z" opacity="0.58" />
+      <circle cx="718" cy="488" r="2.2" fill="#9AD8F5" opacity="0.55" />
+      <circle cx="1114" cy="442" r="1.8" opacity="0.5" />
+      <circle cx="628" cy="186" r="1.6" fill="#FFF0CF" opacity="0.45" />
+    </g>
+
+    <!-- Brand Header (Upper Left) -->
+    <g transform="translate(72, 66)">
+      <!-- Assurely Brand Mark (scaled 1.1x from 48x48 viewBox) -->
+      <g transform="scale(1.1)">
+        <circle cx="24" cy="24" r="21.5" stroke="#7EC8F0" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="4 6" stroke-linecap="round" />
+        <path d="M24 5.5L8.75 11.15C7.98 11.43 7.5 12.16 7.5 12.98V23.4C7.5 32.3 14.08 38.68 23.22 42.22C23.72 42.41 24.28 42.41 24.78 42.22C33.92 38.68 40.5 32.3 40.5 23.4V12.98C40.5 12.16 40.02 11.43 39.25 11.15L24 5.5Z" fill="#092F72" fill-opacity="0.72" stroke="#FFF0CF" stroke-width="1.65" stroke-linejoin="round" />
+        <path d="M15.4 20.5C17.05 15.65 21.8 13.05 26.8 14.15C31.35 15.15 34.45 19.2 34.15 23.85C33.85 28.5 30.25 32.2 25.65 32.75" stroke="#7EC8F0" stroke-width="1.8" stroke-linecap="round" />
+        <circle cx="23.5" cy="23.5" r="6.25" fill="url(#markLens)" stroke="#FFF0CF" stroke-width="1.35" />
+        <path d="M20.4 23.8L22.65 26.05L27 21.1" stroke="#092F72" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M24 34.5V37.6" stroke="#FFF0CF" stroke-width="1.75" stroke-linecap="round" />
+        <path d="M33 8.2L34.05 11.95L37.8 13L34.05 14.05L33 17.8L31.95 14.05L28.2 13L31.95 11.95L33 8.2Z" fill="url(#markGold)" stroke="#092F72" stroke-width="0.4" stroke-linejoin="round" />
+      </g>
+      <text x="68" y="38" fill="#FFF3DB" font-family="Georgia, 'Times New Roman', serif" font-size="38" letter-spacing="-0.6">Assurely</text>
+    </g>
+
+    <!-- Kicker -->
+    <g transform="translate(74, 174)">
+      <circle cx="4" cy="-5" r="3.5" fill="#E7C47E" />
+      <text x="18" y="0" fill="#ECD3A3" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="2.2">HEALTH INSURANCE CLARITY · INDIA</text>
+    </g>
+
+    <!-- Editorial Serif Headline -->
+    <text x="72" y="246" fill="#FFF3DB" font-family="Georgia, 'Times New Roman', serif" font-size="58" letter-spacing="-1.4">Understand your cover</text>
+    <text x="72" y="314" fill="#ECD3A3" font-family="Georgia, 'Times New Roman', serif" font-size="58" font-style="italic" letter-spacing="-1.2">before life asks for it.</text>
+
+    <!-- Concise description -->
+    <text x="74" y="370" fill="#DCE6F5" font-family="'Segoe UI', Arial, sans-serif" font-size="20" font-weight="400">
+      <tspan x="74" dy="0">Evidence-backed policy wording, need-fit trade-offs,</tspan>
+      <tspan x="74" dy="30">and verified source references — never guesswork.</tspan>
+    </text>
+
+    <!-- Trust pills -->
+    <g transform="translate(74, 444)">
+      <rect x="0" y="0" width="182" height="38" rx="19" fill="#0D397F" stroke="#7EC8F0" stroke-opacity="0.38" stroke-width="1" />
+      <circle cx="20" cy="19" r="3.5" fill="#7EC8F0" />
+      <text x="33" y="24" fill="#EAF4FB" font-family="'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="500">Source-linked clauses</text>
+
+      <rect x="196" y="0" width="154" height="38" rx="19" fill="#0D397F" stroke="#E7C47E" stroke-opacity="0.42" stroke-width="1" />
+      <circle cx="216" cy="19" r="3.5" fill="#E7C47E" />
+      <text x="229" y="24" fill="#FFF0CF" font-family="'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="500">Need-fit framing</text>
+
+      <rect x="364" y="0" width="142" height="38" rx="19" fill="#0D397F" stroke="#FFF0CF" stroke-opacity="0.28" stroke-width="1" />
+      <circle cx="384" cy="19" r="3.5" fill="#9AD8F5" />
+      <text x="397" y="24" fill="#EAF4FB" font-family="'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="500">Human review</text>
+    </g>
+
+    <!-- Right Editorial Evidence Folio Stack -->
+    <g transform="translate(0, 6)">
+      <!-- Back deep navy policy sheet -->
+      <g transform="rotate(-7 875 292)">
+        <rect x="742" y="138" width="292" height="330" rx="18" fill="url(#cardBack)" stroke="#7EC8F0" stroke-opacity="0.26" stroke-width="1.2" />
+        <text x="770" y="176" fill="#9AD8F5" font-family="'Courier New', monospace" font-size="10.5" letter-spacing="1.6" opacity="0.82">01 / POLICY DOCUMENT</text>
+        <line x1="770" y1="196" x2="965" y2="196" stroke="#7EC8F0" stroke-opacity="0.2" stroke-width="2" stroke-linecap="round" />
+        <line x1="770" y1="214" x2="995" y2="214" stroke="#7EC8F0" stroke-opacity="0.16" stroke-width="2" stroke-linecap="round" />
+        <line x1="770" y1="232" x2="930" y2="232" stroke="#7EC8F0" stroke-opacity="0.14" stroke-width="2" stroke-linecap="round" />
+      </g>
+
+      <!-- Middle warm parchment clause sheet -->
+      <g transform="rotate(-2.5 896 296)">
+        <rect x="760" y="146" width="302" height="336" rx="18" fill="#E9D6B0" stroke="#C39445" stroke-opacity="0.45" stroke-width="1" />
+      </g>
+
+      <!-- Front crisp editorial evidence card -->
+      <g>
+        <rect x="776" y="150" width="308" height="340" rx="18" fill="url(#cardFront)" stroke="#D9BE8A" stroke-width="1.2" />
+        <!-- Card header band -->
+        <text x="806" y="188" fill="#2C5F73" font-family="'Courier New', monospace" font-size="11" font-weight="700" letter-spacing="1.6">ASSURELY EVIDENCE FILE</text>
+        <line x1="806" y1="202" x2="1054" y2="202" stroke="#14356C" stroke-opacity="0.14" stroke-width="1" />
+
+        <!-- Title inside folio -->
+        <text x="806" y="236" fill="#14356C" font-family="Georgia, 'Times New Roman', serif" font-size="25">A clearer picture.</text>
+        <text x="806" y="264" fill="#456A94" font-family="Georgia, 'Times New Roman', serif" font-size="23" font-style="italic">One clause at a time.</text>
+
+        <!-- Structured inspection rows -->
+        <g transform="translate(806, 290)">
+          <rect x="0" y="0" width="248" height="34" rx="8" fill="#FFFFFF" fill-opacity="0.72" stroke="#14356C" stroke-opacity="0.1" />
+          <text x="12" y="21" fill="#B96A18" font-family="'Courier New', monospace" font-size="11" font-weight="700">01</text>
+          <text x="36" y="21" fill="#14356C" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600">Room rent &amp; deductions</text>
+          <circle cx="230" cy="17" r="4" fill="#5BA9D8" />
+
+          <rect x="0" y="42" width="248" height="34" rx="8" fill="#FFFFFF" fill-opacity="0.72" stroke="#14356C" stroke-opacity="0.1" />
+          <text x="12" y="63" fill="#B96A18" font-family="'Courier New', monospace" font-size="11" font-weight="700">02</text>
+          <text x="36" y="63" fill="#14356C" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600">Waiting periods</text>
+          <circle cx="230" cy="59" r="4" fill="#E7C47E" />
+
+          <rect x="0" y="84" width="248" height="34" rx="8" fill="#FFFFFF" fill-opacity="0.72" stroke="#14356C" stroke-opacity="0.1" />
+          <text x="12" y="105" fill="#B96A18" font-family="'Courier New', monospace" font-size="11" font-weight="700">03</text>
+          <text x="36" y="105" fill="#14356C" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600">Co-payment &amp; limits</text>
+          <circle cx="230" cy="101" r="4" fill="#2C5F73" />
+        </g>
+
+        <!-- Ledger footer inside folio -->
+        <line x1="806" y1="428" x2="1054" y2="428" stroke="#14356C" stroke-opacity="0.16" stroke-width="1" />
+        <text x="806" y="450" fill="#52627B" font-family="'Courier New', monospace" font-size="10" letter-spacing="1.2">SOURCE</text>
+        <text x="806" y="467" fill="#14356C" font-family="'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="600">Policy wording</text>
+
+        <text x="942" y="450" fill="#52627B" font-family="'Courier New', monospace" font-size="10" letter-spacing="1.2">VERIFICATION</text>
+        <text x="942" y="467" fill="#14356C" font-family="'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="600">Dated &amp; cited</text>
+
+        <!-- Subtle circular monogram seal -->
+        <circle cx="1038" cy="182" r="14" fill="#0B3880" />
+        <text x="1038" y="187" text-anchor="middle" fill="#FFF0CF" font-family="Georgia, serif" font-size="14" font-weight="700">A</text>
+      </g>
+    </g>
+
+    <!-- Bottom footer rule + metadata -->
+    <line x1="72" y1="538" x2="1128" y2="538" stroke="url(#goldRule)" stroke-width="1" />
+    <text x="74" y="572" fill="#FFF0CF" font-family="'Courier New', monospace" font-size="15" font-weight="700" letter-spacing="0.8">assurely.shubair.in</text>
+    <text x="1126" y="572" text-anchor="end" fill="#BBD0EC" font-family="'Segoe UI', Arial, sans-serif" font-size="14">Open source · github.com/mohdshubair313/assurely</text>
+  </g>
+</svg>

@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import stat
+import subprocess
 import time
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
@@ -17,7 +18,12 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.core.correlation import correlation_scope, current_turn, database_session_id, node_scope
-from app.core.exception_log import LoggingBoundary, PrivacyFilter, admin_read
+from app.core.exception_log import (
+    LoggingBoundary,
+    PrivacyFilter,
+    RestrictedExceptionHandler,
+    admin_read,
+)
 from app.core.tracing import request_trace, trace_node
 from app.main import create_app
 
@@ -110,20 +116,31 @@ def test_private_record_and_general_reference_never_include_content(logs) -> Non
     assert SENTINEL not in json.dumps(rows) + stream.getvalue()
     assert "RuntimeError" not in stream.getvalue()
     assert f"error_ref={row['error_ref']}" in stream.getvalue()
-    assert stat.S_IMODE(boundary.sink.directory.stat().st_mode) == 0o700
-    assert all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in boundary.sink.directory.iterdir())
+    if os.name == "posix":
+        assert stat.S_IMODE(boundary.sink.directory.stat().st_mode) == 0o700
+        assert all(
+            stat.S_IMODE(p.stat().st_mode) == 0o600
+            for p in boundary.sink.directory.iterdir()
+        )
 
 
 def test_admin_reader_rejects_non_admin_and_path_traversal(logs, monkeypatch) -> None:
     boundary, _ = logs
-    # Traversal validation runs after the admin check, so exercise it as an
-    # administrator explicitly instead of assuming the test runner is root.
-    monkeypatch.setattr(os, "geteuid", lambda: 0)
-    with pytest.raises(ValueError):
-        admin_read(str(boundary.sink.directory), "../../etc/passwd")
-    monkeypatch.setattr(os, "geteuid", lambda: 65534)
-    with pytest.raises(PermissionError):
-        admin_read(str(boundary.sink.directory), "0" * 32)
+    if os.name == "posix":
+        # Traversal validation runs after the admin check, so exercise it as an
+        # administrator explicitly instead of assuming the test runner is root.
+        monkeypatch.setattr(os, "geteuid", lambda: 0)
+        with pytest.raises(ValueError):
+            admin_read(str(boundary.sink.directory), "../../etc/passwd")
+        monkeypatch.setattr(os, "geteuid", lambda: 65534)
+        with pytest.raises(PermissionError):
+            admin_read(str(boundary.sink.directory), "0" * 32)
+    else:
+        monkeypatch.setattr("app.core.exception_log._geteuid", lambda: 0)
+        with pytest.raises(PermissionError):
+            admin_read(str(boundary.sink.directory), "../../etc/passwd")
+        with pytest.raises(PermissionError):
+            admin_read(str(boundary.sink.directory), "0" * 32)
 
 
 def test_expiry_and_record_count_limits_are_enforced(logs) -> None:
@@ -158,9 +175,64 @@ def test_symlink_destination_fails_startup(tmp_path: Path) -> None:
     actual = tmp_path / "actual"
     actual.mkdir()
     link = tmp_path / "link"
-    link.symlink_to(actual, target_is_directory=True)
-    with pytest.raises(RuntimeError, match="symlinks"):
-        LoggingBoundary(Settings(_env_file=None, exception_log_dir=str(link)))
+    created_junction = False
+    try:
+        link.symlink_to(actual, target_is_directory=True)
+    except OSError:
+        if os.name == "posix":
+            raise
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(actual)],
+            check=True,
+            capture_output=True,
+        )
+        created_junction = True
+    try:
+        with pytest.raises(RuntimeError, match="symlinks"):
+            LoggingBoundary(Settings(_env_file=None, exception_log_dir=str(link)))
+    finally:
+        if created_junction and link.exists():
+            link.rmdir()
+
+
+@pytest.mark.skipif(os.name == "posix", reason="Windows non-POSIX regression checks")
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_non_development_requires_posix_on_windows(tmp_path: Path, environment: str) -> None:
+    with pytest.raises(RuntimeError, match="POSIX"):
+        RestrictedExceptionHandler(str(tmp_path / "private"), 24, 10)
+    settings = Settings(
+        _env_file=None,
+        environment=environment,
+        exception_log_dir=str(tmp_path / "private"),
+    )
+    with pytest.raises(RuntimeError, match="POSIX"):
+        LoggingBoundary(settings)
+
+
+@pytest.mark.skipif(os.name == "posix", reason="Windows dev path mapping and 8.3 checks")
+def test_windows_dev_maps_posix_default_and_allows_short_paths(tmp_path: Path) -> None:
+    import ctypes
+
+    handler = RestrictedExceptionHandler(
+        "/var/log/insuranceai/private", 24, 10, require_posix=False
+    )
+    try:
+        assert handler.directory.parts[-2:] == (".local", "exception-logs")
+        assert handler.directory.exists()
+    finally:
+        handler.close()
+
+    spaced = tmp_path / "Long Directory Name" / "private"
+    spaced.parent.mkdir(parents=True)
+    buf = ctypes.create_unicode_buffer(512)
+    length = ctypes.windll.kernel32.GetShortPathNameW(str(spaced.parent), buf, len(buf))
+    assert length > 0
+    short_dir = str(Path(buf.value) / "private")
+    boundary = LoggingBoundary(
+        Settings(_env_file=None, environment="development", exception_log_dir=short_dir),
+        io.StringIO(),
+    )
+    boundary.close()
 
 
 @pytest.mark.asyncio

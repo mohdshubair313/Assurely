@@ -1,0 +1,212 @@
+/* Affect-UI-inspired Folder Browser harmonized to Coolors palette */
+
+.browser {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.14));
+  background: color-mix(in srgb, var(--sage, #B3AF8F) 10%, var(--ws-surface, #FCFBF7));
+}
+
+.browserHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.browserTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.browserMeta {
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ws-muted, #496A81);
+}
+
+.folderGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.folderCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.folderCard:focus-visible {
+  outline: 2px solid #C79246;
+  outline-offset: 3px;
+}
+
+.folderCard:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.folderTab {
+  width: 68px;
+  height: 10px;
+  margin-inline-start: 10px;
+  border-radius: 7px 7px 0 0;
+  border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.16));
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--sage, #B3AF8F) 24%, var(--ws-surface, #FCFBF7));
+}
+
+.folderCardActive .folderTab {
+  background: #C79246;
+  border-color: #C79246;
+}
+
+.folderBody {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 4px 14px 14px 14px;
+  border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.16));
+  background: var(--ws-surface, #FCFBF7);
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out, transform 150ms ease-out;
+}
+
+.folderCard:hover .folderBody {
+  border-color: #C79246;
+  transform: translateY(-1px);
+}
+
+.folderCardActive .folderBody {
+  border-color: #C79246;
+  box-shadow: 0 0 0 1px rgba(199, 146, 70, 0.28), 0 10px 22px -16px rgba(27, 37, 66, 0.35);
+}
+
+.folderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.docCount {
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ws-muted, #496A81);
+}
+
+.folderName {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ws-ink, #2B3A67);
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chipReady,
+.chipMuted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.chipReady {
+  color: #2C5355;
+  background: rgba(102, 153, 155, 0.16);
+}
+
+:global([data-theme="dark"]) .chipReady {
+  color: #B4D7D8;
+}
+
+.chipMuted {
+  color: var(--ws-muted, #496A81);
+  background: color-mix(in srgb, var(--sage, #B3AF8F) 16%, transparent);
+}
+
+.folderFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ws-line, rgba(43, 58, 103, 0.14)) 70%, transparent);
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ws-muted, #496A81);
+}
+
+.reviewPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.emptyFolder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px dashed var(--ws-line-strong, rgba(43, 58, 103, 0.24));
+  background: color-mix(in srgb, var(--sage, #B3AF8F) 10%, var(--ws-surface, #FCFBF7));
+  color: var(--ws-ink, #2B3A67);
+}
+
+.emptyFolderCopy {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.emptyFolderAction {
+  margin-top: 12px;
+}
+
+.emptyFolder strong {
+  display: block;
+  font-size: 14px;
+}
+
+.emptyFolder p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ws-muted, #496A81);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folderBody {
+    transition: none;
+  }
+  .folderCard:hover .folderBody {
+    transform: none;
+  }
+}

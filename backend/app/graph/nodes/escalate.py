@@ -131,6 +131,8 @@ async def escalate_node(state: SessionState) -> dict[str, Any]:
     A prior review request remains held even if a later guardrail pass is clean.
     Authenticated advisor sign-off/release is deliberately not implemented here.
     """
+    if state.get("draft_output", {}).get("private_life_graph"):
+        return {"delivery_hold": True, "advisor_notification": {"status": "not_requested"}}
     previous = dict(state.get("advisor_notification", {}))
     needs_review = state.get("escalation") is True or state.get("approved") is not True
     if not needs_review and not previous:

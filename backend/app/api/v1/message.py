@@ -8,6 +8,7 @@ returns the response with citations and metadata per LLD § 7.5:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -211,16 +212,26 @@ async def send_message(
     authenticated_user_id: Annotated[uuid.UUID | None, Depends(optional_authenticated_user_id)],
 ) -> MessageResponse:
     """Run a user turn through the LangGraph insurance advisor pipeline."""
+    # FastAPI's JSON decoder otherwise accepts duplicate scenario keys.
+    try:
+        json.loads(await request.body(), object_pairs_hook=_unique_object)
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid message request.") from exc
+    return await process_message(req, authenticated_user_id)
+
+
+async def process_message(
+    req: MessageRequest,
+    authenticated_user_id: uuid.UUID | None,
+    *,
+    use_saved_profile: bool = True,
+    new_session_only: bool = False,
+) -> MessageResponse:
+    """Shared server-side entry point after transport validation and authentication."""
     turn = current_turn.get()
     if turn is not None:
         turn.session_id = str(database_session_id(req.session_id))
     try:
-        # FastAPI's JSON decoder otherwise accepts duplicate scenario keys, which
-        # can make the input a different policy scenario than the caller intended.
-        try:
-            json.loads(await request.body(), object_pairs_hook=_unique_object)
-        except ValueError as exc:
-            raise HTTPException(422, "Invalid message request.") from exc
         scenario: dict[str, Any] | None = None
         if req.reviewed_comparison_request is not None:
             try:
@@ -251,22 +262,29 @@ async def send_message(
                         raise HTTPException(
                             403, "Current comparison-processing consent is required."
                         )
-                result = await db.execute(
-                    select(ConsentRecord.scope).where(
-                        ConsentRecord.user_id == user_id,
-                        ConsentRecord.scope == "save_profile",
-                        ConsentRecord.revoked_at.is_(None),
-                        *([ConsentRecord.purpose_version == CONSENT_VERSION]
-                          if get_settings().auth_provider == "clerk" else []),
+                if use_saved_profile:
+                    result = await db.execute(
+                        select(ConsentRecord.scope).where(
+                            ConsentRecord.user_id == user_id,
+                            ConsentRecord.scope == "save_profile",
+                            ConsentRecord.revoked_at.is_(None),
+                            *([ConsentRecord.purpose_version == CONSENT_VERSION]
+                              if get_settings().auth_provider == "clerk" else []),
+                        )
                     )
-                )
-                scopes = list(result.scalars().all())
-                if scopes:
-                    memory = await db.get(UserProfileMemory, user_id)
-                    if memory is not None and isinstance(memory.profile_snapshot_json, dict):
-                        saved_profile = memory.profile_snapshot_json
+                    scopes = list(result.scalars().all())
+                    if scopes:
+                        memory = await db.get(UserProfileMemory, user_id)
+                        if memory is not None and isinstance(memory.profile_snapshot_json, dict):
+                            saved_profile = memory.profile_snapshot_json
             consent = {"granted": bool(scopes), "scopes": scopes}
         async with execution_guard(get_settings().auth_issuer, req.session_id) as lease:
+            if new_session_only:
+                from app.models.db.session import Session
+
+                async with AsyncSessionLocal() as db:
+                    if await db.get(Session, database_session_id(req.session_id)) is not None:
+                        raise HTTPException(409, "This isolated test case was already processed.")
             with request_trace(
                 req.session_id,
                 message_char_count=len(req.user_message),
@@ -351,7 +369,7 @@ async def send_message(
                             await report_release.finish_turn(
                                 db, settings.auth_issuer, req.session_id, durable_turn, final_state,
                             )
-                except Exception:
+                except (Exception, asyncio.CancelledError):
                     if durable_turn is not None:
                         async with AsyncSessionLocal() as db, db.begin():
                             await report_release.finish_turn(

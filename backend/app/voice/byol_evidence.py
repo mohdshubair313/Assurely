@@ -8,6 +8,7 @@ never retried; socket delivery/actual provider audio remain external evidence.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import unicodedata
@@ -34,6 +35,7 @@ from app.voice.byol import SAFE_RESPONSE, BindingDeniedError, ByolTurn, eligible
 from app.voice.case_binding import VoiceCaseBindingService, reviewed_caption_packet
 from app.voice.dialogue import DIALOGUE_RESPONSES as _DIALOGUE_RESPONSES
 from app.voice.dialogue import operational_intent
+from app.voice.fixture_turn import execute_fixture, fixture_command
 from app.voice.service import OPEN_STATES, request_digest
 
 MAX_ANSWER_CHARS = 12000
@@ -228,6 +230,14 @@ _OPERATIONAL_PHRASES: tuple[tuple[str, frozenset[str]], ...] = (
 )
 
 _OPERATIONAL_RESPONSES: dict[str, str] = {
+    "fixture_processed": (
+        "I processed the fictional question through Assurely's insurance pipeline. "
+        "Any policy findings require verification in your workspace before I can read them aloud."
+    ),
+    "fixture_unavailable": (
+        "The fictional insurance check is unavailable or did not finish. "
+        "Please check your workspace before trying again."
+    ),
     "greeting": (
         "I am Sanjay, Assurely's AI insurance guide. I am an AI assistant, not an insurer or "
         "licensed human advisor. Once you bind an independently reviewed case and enable report "
@@ -288,6 +298,8 @@ def classify_turn(turn: ByolTurn) -> tuple[str, str | None]:
     normalized = " ".join(raw.strip().casefold().split())
     if not normalized or _is_adversarial(raw, normalized):
         return "unsupported", None
+    if command := fixture_command(turn):
+        return "fixture", command
     stripped = normalized.rstrip(".?!")
     if stripped in REPORT_READ_REQUESTS:
         return "report_read", None
@@ -517,6 +529,52 @@ class VoiceByolEvidenceService(VoiceCaseBindingService):
             raise BindingDeniedError()
         return row
 
+    async def _fixture_allowed(self, db: AsyncSession, owner: uuid.UUID) -> bool:
+        cfg = self.settings
+        if not (
+            cfg.voice_byol_fixture_turns_enabled
+            and cfg.voice_tools_enabled
+            and cfg.voice_byol_evidence_enabled
+            and cfg.environment == "staging"
+            and cfg.deployment_mode == "internal_testing"
+            and cfg.auth_provider == "clerk"
+            and self.test_access(owner)
+        ):
+            return False
+        return bool(await db.scalar(
+            select(ConsentRecord.id).where(
+                ConsentRecord.user_id == owner,
+                ConsentRecord.scope == "process_comparison",
+                ConsentRecord.purpose_version == CONSENT_VERSION,
+                ConsentRecord.revoked_at.is_(None),
+            ).with_for_update(read=True)
+        ))
+
+    async def process_fixture(self, ticket: TurnTicket, turn: ByolTurn) -> str:
+        """The one-shot receipt is committed before running a server-authored test case."""
+        command = fixture_command(turn)
+        if command is None or turn_digest(turn) != ticket.request_digest:
+            raise BindingDeniedError()
+        async with self.factory() as db:
+            await self._voice_context(
+                db, ticket.owner_id, ticket.session_id, ticket.connection_id, ticket.response_id
+            )
+            row = await self._row(db, ticket)
+            if row.state != "pending":
+                raise BindingDeniedError()
+            if not await self._fixture_allowed(db, ticket.owner_id):
+                return "fixture_unavailable"
+        # Graph work must run outside voice database locks. No transcript, vendor
+        # overrides, customer case IDs, or saved profile data enter this invocation.
+        try:
+            async with asyncio.timeout(15):
+                await execute_fixture(
+                    self.settings.auth_issuer, ticket.owner_id, ticket.id, command
+                )
+        except (HTTPException, TimeoutError):
+            return "fixture_unavailable"
+        return "fixture_processed"
+
     async def begin(
         self,
         room: str,
@@ -671,6 +729,8 @@ class VoiceByolEvidenceService(VoiceCaseBindingService):
                 kind, detail = classify_turn(turn)
                 if kind == "operational" and detail is not None:
                     mode = detail
+            if mode == "fixture_processed" and not await self._fixture_allowed(db, row.owner_id):
+                raise HTTPException(403, "Fictional voice processing is unavailable.")
             if mode and mode.startswith("dialogue:"):
                 content = _DIALOGUE_RESPONSES.get(mode.removeprefix("dialogue:"), SAFE_RESPONSE)
             else:
@@ -803,8 +863,15 @@ class VoiceByolEvidenceService(VoiceCaseBindingService):
             include_clause_refs=include_refs,
         )
 
-    async def prepare(self, ticket: TurnTicket, turn: ByolTurn) -> PreparedAnswer:
+    async def prepare(
+        self, ticket: TurnTicket, turn: ByolTurn, *, operational_mode: str | None = None
+    ) -> PreparedAnswer:
         if turn_digest(turn) != ticket.request_digest:
+            raise BindingDeniedError()
+        if operational_mode is not None and (
+            fixture_command(turn) is None
+            or operational_mode not in {"fixture_processed", "fixture_unavailable"}
+        ):
             raise BindingDeniedError()
         async with self.factory() as db:
             session, call, operation = await self._voice_context(
@@ -818,7 +885,9 @@ class VoiceByolEvidenceService(VoiceCaseBindingService):
             row = await self._row(db, ticket)
             if row.state != "pending":
                 raise BindingDeniedError()
-            answer = await self._answer(db, row, session, call, operation, turn=turn)
+            answer = await self._answer(
+                db, row, session, call, operation, turn=turn, operational_mode=operational_mode
+            )
             row.state = "prepared"
             row.answer_kind = "report" if answer.binding_id is not None else "operational"
             row.answer_digest = answer.content_digest

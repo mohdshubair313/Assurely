@@ -53,14 +53,20 @@ def _rule_based_extract(text: str, current_profile: dict[str, Any]) -> dict[str,
     extracted = dict(current_profile)
     text_lower = text.lower()
 
-    # Age extraction: "32 years", "age 32", "i am 32"
+    # Age extraction: require an explicit age cue so waiting periods, percentages,
+    # and sum-insured figures ("30 day waiting", "20% co-pay", "50 lakh") never
+    # populate age on fallback.
     if "age" not in extracted or extracted["age"] is None:
         age_match = re.search(
-            r"\b(?:age\s*(?:is\s*)?|i am\s*|i'm\s*)?(\d{1,2})\s*(?:years?\s*old|yrs?|years?)?\b",
+            r"(?:\b(?:my\s+age\s*(?:is|:)?\s*|age\s*(?:is|:)?\s*|i(?:\s+am|'m)\s+)(\d{1,3})\b"
+            r"(?!\s*(?:days?|months?|lakhs?|lacs?|crores?|%|percent|rs\.?|inr|rupees?|"
+            r"dependents?|members?)\b)"
+            r"|\b(\d{1,3})\s*(?:years?\s*old|yrs?\s*old|y/o|"
+            r"(?:yrs?|years?)(?=\s*(?:[,.;!?]|old\b|$))))",
             text_lower,
         )
         if age_match:
-            val = int(age_match.group(1))
+            val = int(age_match.group(1) or age_match.group(2))
             if 18 <= val <= 100:
                 extracted["age"] = val
 
@@ -84,21 +90,28 @@ def _rule_based_extract(text: str, current_profile: dict[str, Any]) -> dict[str,
         elif "tier 3" in text_lower or "town" in text_lower or "village" in text_lower:
             extracted["city_tier"] = "tier_3"
 
-    # Pre-existing conditions
+    # Pre-existing conditions — require health-scoped negation (or a direct
+    # standalone answer like "none") so unrelated "none" never clears PED.
     if "pre_existing_conditions" not in extracted or extracted["pre_existing_conditions"] is None:
-        if any(
-            neg in text_lower
-            for neg in [
-                "no illness",
-                "no disease",
-                "healthy",
-                "no pre-existing",
-                "no preexisting",
-                "none",
-                "no health issue",
-                "no condition",
-            ]
-        ):
+        stripped = text_lower.strip(" .,!?")
+        is_direct_ped_negation = bool(
+            re.fullmatch(
+                r"(?:none|nil|no|nope|nothing|n/a|i have none|none of (?:these|them))",
+                stripped,
+            )
+        )
+        is_scoped_ped_negation = bool(
+            re.search(
+                r"\b(?:no|zero|without)\s+(?:pre[- ]?existing|chronic|health|medical)\s+"
+                r"(?:conditions?|diseases?|issues?|illnesses?)\b"
+                r"|\b(?:no\s+illness(?:es)?|no\s+diseases?|no\s+pre[- ]?existing|"
+                r"no\s+preexisting|no\s+health\s+issues?|no\s+conditions?|healthy)\b"
+                r"|\b(?:pre[- ]?existing(?:\s+conditions?)?|conditions?|diseases?|ped)"
+                r"\s*[:=-]?\s*(?:none|nil|no|false)\b",
+                text_lower,
+            )
+        )
+        if is_direct_ped_negation or is_scoped_ped_negation:
             extracted["pre_existing_conditions"] = False
         elif any(
             pos in text_lower
@@ -171,22 +184,33 @@ async def needs_intake_node(state: SessionState) -> dict[str, Any]:
     Extracts user details, computes missing fields, and runs deterministic
     calculators when the profile is complete.
     """
+    if state.get("life_policy_request") is not None:
+        return {"missing_fields": []}
     user_profile = _normalize_profile(state.get("user_profile", {}))
     messages = list(state.get("messages", []))
     session_id = state.get("session_id", "default_session")
 
-    # Get latest user message
-    last_user_msg = ""
+    # Collect bounded recent user turn history so multi-turn extraction retains context.
+    recent_user_turns: list[dict[str, str]] = []
+    total_chars = 0
     for msg in reversed(messages):
-        if msg.get("role") == "user":
-            last_user_msg = msg.get("content", "")
+        if msg.get("role") != "user" or msg.get("input_rejection_code"):
+            continue
+        content = msg.get("content", "")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        if len(recent_user_turns) >= 6 or (recent_user_turns and total_chars + len(content) > 4000):
             break
+        recent_user_turns.append({"role": "user", "content": content})
+        total_chars += len(content)
+    recent_user_turns.reverse()
+    last_user_msg = recent_user_turns[-1]["content"] if recent_user_turns else ""
 
     # 1. Attempt LLM-based profile extraction if we have user input
     if last_user_msg:
         try:
             llm_res = await llm_call(
-                messages=[{"role": "user", "content": last_user_msg}],
+                messages=recent_user_turns,
                 system_prompt=EXTRACTION_SYSTEM_PROMPT,
                 task_type="intake",
                 session_id=session_id,

@@ -1,0 +1,27 @@
+<svg width="64" height="64" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F4698" />
+      <stop offset="55%" stop-color="#092F72" />
+      <stop offset="100%" stop-color="#071E3D" />
+    </linearGradient>
+    <linearGradient id="lens" x1="15" y1="14" x2="33" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9AD8F5" />
+      <stop offset="55%" stop-color="#5BA9D8" />
+      <stop offset="100%" stop-color="#187CB8" />
+    </linearGradient>
+    <linearGradient id="gold" x1="28" y1="8" x2="38" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0CF" />
+      <stop offset="55%" stop-color="#E7C47E" />
+      <stop offset="100%" stop-color="#C98D32" />
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill="url(#bg)" />
+  <circle cx="24" cy="24" r="19.5" stroke="#5BA9D8" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="3.5 5" stroke-linecap="round" />
+  <path d="M24 7.5L10.75 12.4C10.06 12.66 9.6 13.32 9.6 14.06V23.2C9.6 31.1 15.35 36.75 23.3 39.85C23.75 40.02 24.25 40.02 24.7 39.85C32.65 36.75 38.4 31.1 38.4 23.2V14.06C38.4 13.32 37.94 12.66 37.25 12.4L24 7.5Z" fill="#092F72" fill-opacity="0.6" stroke="#FFF0CF" stroke-width="1.5" stroke-linejoin="round" />
+  <path d="M16.4 20.8C17.85 16.55 22 14.25 26.4 15.22C30.4 16.1 33.15 19.65 32.88 23.75C32.62 27.85 29.45 31.1 25.4 31.6" stroke="#7EC8F0" stroke-width="1.65" stroke-linecap="round" />
+  <circle cx="23.6" cy="23.6" r="5.6" fill="url(#lens)" stroke="#FFF0CF" stroke-width="1.25" />
+  <path d="M20.9 23.85L22.9 25.85L26.75 21.5" stroke="#092F72" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M24 33.4V36" stroke="#E7C47E" stroke-width="1.65" stroke-linecap="round" />
+  <path d="M32.4 9.2L33.35 12.65L36.8 13.6L33.35 14.55L32.4 18L31.45 14.55L28 13.6L31.45 12.65L32.4 9.2Z" fill="url(#gold)" stroke="#092F72" stroke-width="0.4" stroke-linejoin="round" />
+</svg>

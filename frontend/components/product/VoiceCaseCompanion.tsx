@@ -2,7 +2,12 @@
 
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { RiArrowRightLine, RiFileTextLine, RiRefreshLine, RiShieldCheckLine } from "@create-ui/assets/icons";
+import {
+  ArrowRightIcon,
+  FileClauseIcon,
+  RefreshIcon,
+  ShieldCheckIcon,
+} from "@/components/brand/AssurelyIcons";
 import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/createui/field";
@@ -79,7 +84,7 @@ export default function VoiceCaseCompanion({
   const [caseId, setCaseId] = useState("");
   const [binding, setBinding] = useState<VoiceCaseBinding | null>(null);
   const [show, setShow] = useState(false);
-  const { run, busy, notice } = useCaseTask(`${account}:${voice}:${enabled}`);
+  const { run, busy, notice, pendingAction } = useCaseTask(`${account}:${voice}:${enabled}`);
 
   useEffect(() => {
     let mounted = true;
@@ -97,22 +102,27 @@ export default function VoiceCaseCompanion({
 
   return (
     <section
-      className="flex flex-col gap-4 rounded-2xl border border-light bg-static p-6 shadow-neutral-xs"
+      className="flex flex-col gap-4 rounded-2xl border border-[#14356c]/15 bg-static p-5 shadow-neutral-xs sm:p-6 dark:border-[#a0bcde]/20 dark:bg-[#0e2240]/85"
       aria-label="Reviewed case companion"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-heading-h5 font-semibold text-strongest">
-            Reviewed case companion
-          </h2>
-          <p className="mt-1 text-body-sm text-body">
-            Read the complete reviewed sentences and their source documents. This panel is not a live transcript. A separately enabled report-reading bridge can share this report with Vaani only with your report-speech permission and fresh server checks.
-          </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-[#c39445]/30 bg-[#fff8e7] text-[#866121] dark:border-[#e7c47e]/30 dark:bg-[#2a2315] dark:text-[#e7c47e]">
+            <FileClauseIcon size={18} accent="gold" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-heading-h5 font-semibold text-strongest">
+              Reviewed case companion
+            </h2>
+            <p className="mt-1 text-body-sm text-body">
+              Read the complete reviewed sentences and their source documents. This panel is not a live transcript. A separately enabled report-reading bridge can share this report with Vaani only with your report-speech permission and fresh server checks.
+            </p>
+          </div>
         </div>
-        <Button asChild variant="neutral-light" appearance="ghost" size="sm">
+        <Button asChild variant="neutral-light" appearance="ghost" size="lg" className="min-h-11 h-auto max-w-full py-2">
           <Link href={UUID.test(caseId) ? `/workspace#${caseId}` : "/workspace"}>
-            <ButtonLabel>Continue in workspace</ButtonLabel>
-            <RiArrowRightLine />
+            <ButtonLabel className="whitespace-normal text-center">Continue in workspace</ButtonLabel>
+            <ArrowRightIcon size={15} aria-hidden="true" />
           </Link>
         </Button>
       </div>
@@ -138,7 +148,7 @@ export default function VoiceCaseCompanion({
               setBinding(selected);
               setShow(true);
             });
-          });
+          }, "bind");
         }}
       >
         <FieldGroup>
@@ -163,24 +173,26 @@ export default function VoiceCaseCompanion({
             </FieldDescription>
           </Field>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5">
             <Button
               type="submit"
               variant="primary"
               appearance="outline"
-              size="md"
+              size="lg"
               disabled={!enabled || busy || !UUID.test(caseId) || Boolean(binding)}
-              loading={busy}
+              loading={pendingAction === "bind"}
+              className="min-h-11 h-auto max-w-full py-2"
             >
-              <RiShieldCheckLine />
-              <ButtonLabel>Bind reviewed case</ButtonLabel>
+              <ShieldCheckIcon size={16} aria-hidden="true" />
+              <ButtonLabel className="whitespace-normal text-center">Bind reviewed case</ButtonLabel>
             </Button>
             <Button
               type="button"
               variant="neutral-light"
               appearance="ghost"
-              size="md"
+              size="lg"
               disabled={!enabled || busy}
+              loading={pendingAction === "recover"}
               onClick={() => {
                 setShow(false);
                 void run(async ({ signal, commit }) => {
@@ -190,28 +202,36 @@ export default function VoiceCaseCompanion({
                     setBinding(selected);
                     setShow(true);
                   });
-                });
+                }, "recover");
               }}
+              className="min-h-11 h-auto max-w-full py-2"
             >
-              <RiRefreshLine />
-              <ButtonLabel>Recover and recheck bound case</ButtonLabel>
+              <RefreshIcon size={16} aria-hidden="true" />
+              <ButtonLabel className="whitespace-normal text-center">Recover and recheck bound case</ButtonLabel>
             </Button>
             <Button
               type="button"
               variant="neutral-light"
               appearance="ghost"
-              size="md"
+              size="lg"
               disabled={!show}
               onClick={() => setShow(false)}
+              className="min-h-11 h-auto max-w-full py-2"
             >
-              <ButtonLabel>Hide reviewed text</ButtonLabel>
+              <ButtonLabel className="whitespace-normal text-center">Hide reviewed text</ButtonLabel>
             </Button>
           </div>
         </FieldGroup>
       </form>
 
       {!enabled && (
-        <Badge variant="neutral" appearance="outline" size="sm" leading={<RiFileTextLine />}>
+        <Badge
+          variant="neutral"
+          appearance="outline"
+          size="sm"
+          className="h-auto max-w-full whitespace-normal px-2.5 py-1.5 text-left leading-snug"
+          leading={<FileClauseIcon size={13} aria-hidden="true" />}
+        >
           Reviewed text is hidden until this session and current consent are authorized.
         </Badge>
       )}

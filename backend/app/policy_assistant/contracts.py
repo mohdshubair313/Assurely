@@ -4,11 +4,15 @@ import uuid
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from app.db.policy_rule_draft import PeriodValue
+from app.policy_assistant.contract_base import Command as Command
+from app.policy_assistant.contract_base import Reference as Reference
+from app.policy_assistant.life_contracts import LifeInputs, LifeReviewedRules
 
 DOCUMENT_CONSENT_VERSION = "private-documents-2026-12-02"
+LIFE_DOCUMENT_CONSENT_VERSION = "private-life-documents-2026-12-25"
 MAX_PDF_BYTES = 4 * 1024 * 1024
 DocumentKind = Literal["wording", "schedule", "cis", "endorsement", "employer", "claim_history"]
 Topic = Literal[
@@ -21,19 +25,42 @@ Topic = Literal[
     "employer_compare",
     "cashless",
     "unknown",
+    "life_benefits",
+    "life_exclusions",
+    "life_declarations",
+    "life_grace",
+    "life_lapse",
+    "life_revival",
 ]
 FactName = Literal["base_ped_wait", "copay_basis_points", "sum_insured_paise", "room_cap_paise"]
-
-
-class Command(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class PolicyCommand(Command):
     request_key: uuid.UUID
     name: str = Field(min_length=1, max_length=100)
     employer: bool = False
-    document_consent_version: Literal["private-documents-2026-12-02"]
+    document_consent_version: Literal[
+        "private-documents-2026-12-02", "private-life-documents-2026-12-25"
+    ]
+    product_kind: Literal["health", "life"] = "health"
+    product_uin: str | None = Field(default=None, min_length=1, max_length=80)
+    wording_version: str | None = Field(default=None, min_length=1, max_length=100)
+    selected_option: str | None = Field(default=None, min_length=1, max_length=150)
+
+    @model_validator(mode="after")
+    def product_identity(self) -> PolicyCommand:
+        identity = (self.product_uin, self.wording_version, self.selected_option)
+        if self.product_kind == "life" and (not all(identity) or self.employer):
+            raise ValueError("Life policies need product UIN, wording version and selected option")
+        if self.product_kind == "health" and any(value is not None for value in identity):
+            raise ValueError("Life product identity cannot be attached to a health policy")
+        expected = (
+            LIFE_DOCUMENT_CONSENT_VERSION if self.product_kind == "life"
+            else DOCUMENT_CONSENT_VERSION
+        )
+        if self.document_consent_version != expected:
+            raise ValueError("Accept the private-document purpose for this product type")
+        return self
 
 
 class UploadCommand(Command):
@@ -56,13 +83,6 @@ class MemberCommand(Command):
     coverage_start: date | None = None
     disclosures: list[Disclosure] = Field(default_factory=list[Disclosure], max_length=30)
     disclosures_complete: bool = False
-
-
-class Reference(Command):
-    document_id: uuid.UUID
-    pdf_page: int = Field(ge=1, le=100)
-    clause: str = Field(min_length=1, max_length=200)
-    quote: str = Field(min_length=1, max_length=4000)
 
 
 class WaitRule(Command):
@@ -191,6 +211,7 @@ class ReviewCommand(Command):
     action: Literal["approve", "revoke"]
     reason: str = Field(min_length=1, max_length=1000)
     rules: ReviewedRules | None = None
+    life_rules: LifeReviewedRules | None = None
     expires_at: datetime | None = None
 
 
@@ -246,6 +267,13 @@ class QuestionCommand(Command):
     topic: Topic | None = None
     turn_id: uuid.UUID | None = None
     inputs: AnswerInputs = Field(default_factory=AnswerInputs)
+    life_inputs: LifeInputs | None = None
+
+    @model_validator(mode="after")
+    def matching_member(self) -> QuestionCommand:
+        if self.life_inputs is not None and self.life_inputs.member_id != self.member_id:
+            raise ValueError("Life question inputs must reference the selected member")
+        return self
 
 
 def json_value(value: Any) -> Any:

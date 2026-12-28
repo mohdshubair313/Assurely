@@ -1,23 +1,24 @@
 "use client";
 
-import { RiExternalLinkLine, RiFileTextLine } from "@create-ui/assets/icons";
+import { ExternalLinkIcon, FileClauseIcon } from "@/components/brand/AssurelyIcons";
+import { CitationChip } from "@/components/ui/AffectUI";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/createui/accordion";
-import { Badge } from "@/components/createui/badge";
 import type { Citation } from "@/lib/api-client";
 
 export default function EvidenceSources({ citation }: { citation: Citation }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2 text-body-xs text-placeholder">
-        <span>Source: {citation.source}</span>
-        <Badge variant="neutral" appearance="outline" size="xs" shape="pill">
-          Last verified: {citation.last_verified}
-        </Badge>
+      <div className="flex flex-wrap items-center gap-2 text-body-xs">
+        <CitationChip
+          label={citation.source}
+          lastVerified={`Verified ${citation.last_verified}`}
+          tone="verified"
+        />
       </div>
 
       <Accordion type="single" collapsible appearance="ghost-underline">
         <AccordionItem value="sources">
-          <AccordionTrigger icon={<RiFileTextLine />}>
+          <AccordionTrigger icon={<FileClauseIcon size={15} accent="sky" />}>
             <span>Source documents and conditions</span>
           </AccordionTrigger>
           <AccordionContent>
@@ -39,20 +40,20 @@ export default function EvidenceSources({ citation }: { citation: Citation }) {
                   return (
                     <div
                       key={`${label}-${index}`}
-                      className="flex flex-col gap-1.5 rounded-xl border border-light bg-static p-3"
+                      className="flex flex-col gap-1.5 rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface)] p-3.5"
                     >
                       <a
                         href={link.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex w-fit items-center gap-1 text-body-xs font-semibold text-primary-base hover:text-primary-strong hover:underline"
+                        className="inline-flex min-h-11 w-fit items-center gap-1.5 py-2 text-body-xs font-semibold text-primary-base hover:text-primary-strong hover:underline"
                       >
                         <span>
                           {label} · PDF page {reference.pdf_page} · {reference.clause}
                         </span>
-                        <RiExternalLinkLine className="size-3.5" aria-hidden="true" />
+                        <ExternalLinkIcon size={13} aria-hidden="true" />
                       </a>
-                      <span className="text-body-xs text-body leading-relaxed">
+                      <span className="text-body-xs leading-relaxed text-body">
                         {reference.quote}
                       </span>
                     </div>

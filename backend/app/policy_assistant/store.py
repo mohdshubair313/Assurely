@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.consent import CONSENT_VERSION
+from app.core.consent import CONSENT_VERSION, LIFE_POLICY_CONSENT_VERSION
 from app.db.policy_review_store import WorkflowError
 from app.models.db.consent_record import ConsentRecord
 from app.models.db.customer_policy import (
@@ -26,6 +26,7 @@ from app.models.db.policy_terms import PolicyTerms
 from app.models.db.user import User
 from app.policy_assistant.contracts import (
     DOCUMENT_CONSENT_VERSION,
+    LIFE_DOCUMENT_CONSENT_VERSION,
     MAX_PDF_BYTES,
     MemberCommand,
     PolicyCommand,
@@ -49,20 +50,22 @@ def digest(value: Any) -> str:
     ).hexdigest()
 
 
-async def consent(db: AsyncSession, owner: uuid.UUID) -> None:
+async def consent(db: AsyncSession, owner: uuid.UUID, product_kind: str = "health") -> None:
+    scope = "process_life_policy" if product_kind == "life" else "process_comparison"
+    version = LIFE_POLICY_CONSENT_VERSION if product_kind == "life" else CONSENT_VERSION
     receipt = await db.scalar(
         select(ConsentRecord)
         .where(
             ConsentRecord.user_id == owner,
-            ConsentRecord.scope == "process_comparison",
-            ConsentRecord.purpose_version == CONSENT_VERSION,
+            ConsentRecord.scope == scope,
+            ConsentRecord.purpose_version == version,
             ConsentRecord.revoked_at.is_(None),
         )
         .with_for_update(read=True)
     )
     if receipt is None:
         raise WorkflowError(
-            403, "Allow current health-cover processing before using private documents."
+            403, f"Allow current {product_kind}-policy processing before using private documents."
         )
 
 
@@ -74,8 +77,6 @@ async def owned(
     processing: bool = True,
     nowait: bool = False,
 ) -> CustomerPolicy:
-    if processing:
-        await consent(db, owner)
     policy = await db.scalar(
         select(CustomerPolicy)
         .where(
@@ -87,7 +88,12 @@ async def owned(
     )
     if policy is None:
         raise WorkflowError(404, "This private policy is unavailable.")
-    if policy.consent_version != DOCUMENT_CONSENT_VERSION:
+    if processing:
+        await consent(db, owner, policy.product_kind)
+    expected = LIFE_DOCUMENT_CONSENT_VERSION if policy.product_kind == "life" else (
+        DOCUMENT_CONSENT_VERSION
+    )
+    if policy.consent_version != expected:
         raise WorkflowError(403, "Read and accept the current private-document purpose.")
     return policy
 
@@ -141,6 +147,10 @@ async def policy_view(db: AsyncSession, policy: CustomerPolicy) -> dict[str, Any
         "id": str(policy.id),
         "name": policy.name,
         "employer": policy.employer,
+        "product_kind": policy.product_kind,
+        "product_uin": policy.product_uin,
+        "wording_version": policy.wording_version,
+        "selected_option": policy.selected_option,
         "revision": policy.revision,
         "documents": await document_metadata(db, policy),
         "members": [
@@ -167,7 +177,7 @@ async def document_metadata(db: AsyncSession, policy: CustomerPolicy) -> list[di
 
 
 async def create(db: AsyncSession, owner: uuid.UUID, command: PolicyCommand) -> dict[str, Any]:
-    await consent(db, owner)
+    await consent(db, owner, command.product_kind)
     await db.scalar(select(User.id).where(User.id == owner).with_for_update())
     prior = await db.scalar(
         select(CustomerPolicy).where(
@@ -180,6 +190,10 @@ async def create(db: AsyncSession, owner: uuid.UUID, command: PolicyCommand) -> 
             prior.archived
             or prior.name != command.name.strip()
             or prior.employer != command.employer
+            or prior.product_kind != command.product_kind
+            or prior.product_uin != command.product_uin
+            or prior.wording_version != command.wording_version
+            or prior.selected_option != command.selected_option
         ):
             raise WorkflowError(409, "This creation key was used for different details.")
         return await policy_view(db, prior)
@@ -195,6 +209,10 @@ async def create(db: AsyncSession, owner: uuid.UUID, command: PolicyCommand) -> 
         request_key=command.request_key,
         name=command.name.strip(),
         employer=command.employer,
+        product_kind=command.product_kind,
+        product_uin=command.product_uin,
+        wording_version=command.wording_version,
+        selected_option=command.selected_option,
         consent_version=command.document_consent_version,
     )
     db.add(policy)
@@ -354,6 +372,14 @@ async def add_member(
 
 
 async def archive(db: AsyncSession, policy: CustomerPolicy) -> dict[str, bool]:
+    from sqlalchemy import delete
+
+    from app.models.db.policy_learning import PolicyLearningEvent
+
+    await db.execute(delete(PolicyLearningEvent).where(
+        PolicyLearningEvent.policy_id == policy.id,
+        PolicyLearningEvent.owner_id == policy.owner_id,
+    ))
     policy.archived, policy.name = True, "Deleted policy"
     for document in await documents(db, policy):
         document.state, document.content = "deleted", b""

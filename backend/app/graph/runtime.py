@@ -3,21 +3,38 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.correlation import database_session_id
 from app.db.connection_urls import checkpoint_conninfo
 from app.db.policy_review_store import WorkflowError
 from app.db.session import AsyncSessionLocal
 from app.graph.build_graph import build_graph
 from app.models.db.report_release import ReportHead
+
+
+def _dev_ca_path(settings: Settings, database_url: str) -> Path | None:
+    if settings.environment != "development":
+        return None
+    if os.environ.get("PGSSLROOTCERT") or settings.database_ca_pem.get_secret_value():
+        return None
+    query = make_url(database_url).query
+    if query.get("ssl") != "verify-full" and query.get("sslmode") != "verify-full":
+        return None
+    if "sslrootcert" in query:
+        return None
+    ca_path = Path(__file__).resolve().parents[2] / ".private" / "aiven-ca.pem"
+    return ca_path if ca_path.is_file() else None
 
 
 def turn_config(issuer: str, session_id: str, turn_id: Any) -> RunnableConfig:
@@ -49,12 +66,22 @@ async def durable_graph(*, setup: bool = False) -> AsyncGenerator[Any, None]:
     from psycopg.rows import dict_row
     from psycopg_pool import AsyncConnectionPool
 
+    settings = get_settings()
+    database_url = settings.database_url
+    pool_kwargs: dict[str, Any] = {
+        "autocommit": True,
+        "row_factory": dict_row,
+        "prepare_threshold": 0,
+    }
+    ca_path = _dev_ca_path(settings, database_url)
+    if ca_path is not None:
+        pool_kwargs["sslrootcert"] = str(ca_path)
+
     async with AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
-        conninfo=checkpoint_conninfo(get_settings().database_url), min_size=1,
-        max_size=get_settings().checkpoint_pool_size,
+        conninfo=checkpoint_conninfo(database_url), min_size=1,
+        max_size=settings.checkpoint_pool_size,
         check=AsyncConnectionPool[AsyncConnection[dict[str, Any]]].check_connection,
-        timeout=15, kwargs={"autocommit": True, "row_factory": dict_row,
-                            "prepare_threshold": 0}, open=False,
+        timeout=15, kwargs=pool_kwargs, open=False,
     ) as pool:
         await pool.wait(timeout=15)
         saver = AsyncPostgresSaver(pool, serde=JsonPlusSerializer(

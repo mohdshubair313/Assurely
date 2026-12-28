@@ -370,15 +370,33 @@ class PolicyVectorStore:
                     "Chroma similarity query failed: %s; falling back to memory store", e
                 )
 
-        # In-memory keyword match fallback
-        q_tokens = [w.lower() for w in query.split() if len(w) > 3]
+        # In-memory keyword match fallback — retain critical short domain acronyms
+        # and exclude zero-score documents so unrelated clauses are not returned.
+        short_domain_terms = frozenset(
+            {"ped", "icu", "age", "pay", "cis", "uin", "ncb", "tpa", "si", "opd"}
+        )
+        q_tokens = list(
+            dict.fromkeys(
+                tok
+                for tok in re.findall(r"[a-z0-9]+", query.casefold())
+                if len(tok) > 3 or tok in short_domain_terms
+            )
+        )
         scored_docs: list[tuple[int, dict[str, Any]]] = []
         for doc in self._fallback_docs:
             if named_products and doc.get("product_name") not in named_products:
                 continue
-            content_lower = doc["content"].lower() + " " + doc["section"].lower()
-            score = sum(1 for token in q_tokens if token in content_lower)
-            scored_docs.append((score, doc))
+            haystack = (
+                f"{doc['content']} {doc['section']} {doc.get('product_name', '')}".casefold()
+            )
+            doc_tokens = set(re.findall(r"[a-z0-9]+", haystack))
+            score = sum(
+                1
+                for token in q_tokens
+                if token in doc_tokens or (len(token) > 3 and token in haystack)
+            )
+            if score > 0:
+                scored_docs.append((score, doc))
 
         scored_docs.sort(key=lambda x: x[0], reverse=True)
         selected = [doc for _, doc in scored_docs[:top_k]]

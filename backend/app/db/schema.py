@@ -1,11 +1,19 @@
 """Application schema required by the current runtime."""
 
-APPLICATION_SCHEMA_REVISION = "018_customer_policies"
+APPLICATION_SCHEMA_REVISION = "021_scenario_history"
 
 
-def compatible_schema(revision: str | None, settings: object) -> bool:
+def compatible_schema(
+    revision: str | None, settings: object, *, require_private_policies: bool = False,
+) -> bool:
     """Older schemas remain usable only with their additive features disabled."""
     if revision == APPLICATION_SCHEMA_REVISION:
+        return True
+    if revision == "020_life_policy":
+        return True
+    if require_private_policies:
+        return False
+    if revision in {"018_customer_policies", "019_policy_learning"}:
         return True
     if revision == "017_voice_byol_turns":
         return True

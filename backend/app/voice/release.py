@@ -59,6 +59,7 @@ def release_status(settings: Settings) -> dict[str, Any]:
         "customer_calls_enabled": False,
         "paid_billing_enabled": False,
         "synthetic_development_enabled": settings.voice_development_enabled,
+        "fictional_graph_commands_enabled": settings.voice_byol_fixture_turns_enabled,
         "required_external_acceptance": [
             "owned_agent_no_fallback_and_vendor_retention",
             "authorized_byol_handshake_and_signed_vendor_terminal_event",
@@ -90,6 +91,7 @@ def release_status(settings: Settings) -> dict[str, Any]:
             "signed_events_and_usage_reconciliation": "implemented_locally",
             "livekit_development_controls": "implemented_locally",
             "reviewed_report_speech": "implemented_locally_gated",
+            "fictional_graph_commands": "implemented_locally_gated",
             "session_activity_recap": "implemented_locally_gated",
             "saved_report_excerpts": "implemented_locally_gated",
             "natural_speech_followups": "not_implemented",

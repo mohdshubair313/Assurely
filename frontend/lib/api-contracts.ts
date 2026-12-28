@@ -131,13 +131,14 @@ export const scenario: Decoder<Scenario> = value => {
   }, 5);
   if (!items.length || new Set(items.map(item => item.publication_digest)).size !== items.length) throw new ContractError(); return { items };
 };
-export const scopes = ["process_comparison", "save_profile", "receive_updates", "voice_demo", "voice_microphone", "voice_vendor_processing", "voice_transcription", "voice_summary", "voice_report_speech"] as const;
+export const scopes = ["process_comparison", "process_life_policy", "save_profile", "save_scenario_history", "receive_updates", "voice_demo", "voice_microphone", "voice_vendor_processing", "voice_transcription", "voice_summary", "voice_report_speech"] as const;
 export type ConsentScope = typeof scopes[number];
 export const consentVersion = "2026-11-04";
 export const voiceConsentVersion = "voice-2026-11-05";
 export const voiceReportSpeechConsentVersion = "voice-report-speech-2026-11-09";
+export const scenarioHistoryConsentVersion = "fictional-scenario-history-2026-12-26";
 export function purposeVersion(scope: ConsentScope) {
-  return scope === "voice_report_speech" ? voiceReportSpeechConsentVersion : scope.startsWith("voice_") ? voiceConsentVersion : consentVersion;
+  return scope === "save_scenario_history" ? scenarioHistoryConsentVersion : scope === "process_life_policy" ? "life-policy-2026-12-25" : scope === "voice_report_speech" ? voiceReportSpeechConsentVersion : scope.startsWith("voice_") ? voiceConsentVersion : consentVersion;
 }
 export function consentRequest(value: unknown) {
   const data = object(value); if (Object.keys(data).some(key => !["scope", "action", "purpose_version"].includes(key))) throw new ContractError();
@@ -148,7 +149,7 @@ export function consentRequest(value: unknown) {
     ...(data.purpose_version === undefined ? {} : { purpose_version: expectedVersion }) };
 }
 export function messageRequest(value: unknown) {
-  const data = object(value); if (Object.keys(data).some(key => !["session_id", "user_message", "reviewed_comparison_request"].includes(key))) throw new ContractError();
+  const data = closed(value, ["session_id", "user_message", "reviewed_comparison_request"]);
   return { session_id: identifier(data.session_id), user_message: text(data.user_message, 4000).trim(),
     ...(data.reviewed_comparison_request === undefined ? {} : { reviewed_comparison_request: scenario(data.reviewed_comparison_request) }) };
 }

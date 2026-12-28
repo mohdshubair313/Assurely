@@ -511,6 +511,16 @@ async def guardrail_node(state: SessionState) -> dict[str, Any]:
       - Only ``explanation_report`` writes ``output``.
     """
     draft_output = state.get("draft_output", {})
+    if draft_output.get("private_life_graph"):
+        from app.graph.nodes.life_domain_agent import fresh_life_answer
+
+        answer = await fresh_life_answer(state)
+        return {"approved": False, "escalation": True,
+                "escalation_reason": "Private life evidence requires its fresh delivery path.",
+                "guardrail_notes": ["Private life snapshot remains held."],
+                "draft_output": {**draft_output, "private_life_answer": answer},
+                "confidence_score": 0.0}
+
     if (
         get_settings().environment != "development"
         or state.get("reviewed_comparison_request") is not None

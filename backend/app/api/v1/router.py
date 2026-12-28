@@ -24,6 +24,7 @@ from app.api.v1.message import router as message_router
 from app.api.v1.policy_publications import router as policy_publications_router
 from app.api.v1.policy_reviews import router as policy_reviews_router
 from app.api.v1.report_release import router as report_release_router
+from app.api.v1.scenario_history import router as scenario_history_router
 from app.api.v1.sessions import router as sessions_router
 from app.api.v1.vaani import router as vaani_router
 from app.api.v1.voice import router as voice_router
@@ -48,5 +49,6 @@ api_v1_router.include_router(policy_reviews_router, tags=["policy-reviews"])
 api_v1_router.include_router(policy_publications_router, tags=["policy-publications"])
 api_v1_router.include_router(advisor_reviews_router, tags=["advisor-reviews"])
 api_v1_router.include_router(report_release_router, tags=["report-release"])
+api_v1_router.include_router(scenario_history_router, tags=["scenario-history"])
 api_v1_router.include_router(human_review_router, tags=["human-review"])
 api_v1_router.include_router(human_review_queue_router, tags=["human-review-queue"])

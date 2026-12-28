@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -29,12 +30,23 @@ class CustomerPolicy(Base):
     __table_args__ = (
         UniqueConstraint("id", "owner_id"),
         UniqueConstraint("owner_id", "request_key"),
+        CheckConstraint("product_kind IN ('health', 'life')", name="ck_customer_policy_kind"),
+        CheckConstraint(
+            "(product_kind = 'health' AND product_uin IS NULL AND wording_version IS NULL "
+            "AND selected_option IS NULL) OR (product_kind = 'life' AND product_uin IS NOT NULL "
+            "AND wording_version IS NOT NULL AND selected_option IS NOT NULL AND employer = false)",
+            name="ck_customer_policy_product_identity",
+        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     request_key: Mapped[uuid.UUID] = mapped_column()
     name: Mapped[str] = mapped_column(String(100))
     employer: Mapped[bool] = mapped_column(Boolean, default=False)
+    product_kind: Mapped[str] = mapped_column(String(10), default="health", server_default="health")
+    product_uin: Mapped[str | None] = mapped_column(String(80))
+    wording_version: Mapped[str | None] = mapped_column(String(100))
+    selected_option: Mapped[str | None] = mapped_column(String(150))
     revision: Mapped[int] = mapped_column(Integer, default=1)
     consent_version: Mapped[str] = mapped_column(String(40))
     archived: Mapped[bool] = mapped_column(Boolean, default=False)

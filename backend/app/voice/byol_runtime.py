@@ -23,6 +23,7 @@ from fastapi import WebSocket
 
 from app.voice.byol import BindingDeniedError, ByolTurn
 from app.voice.byol_evidence import VoiceByolEvidenceService, turn_digest
+from app.voice.fixture_turn import fixture_command
 
 DB_TIMEOUT = 3.0
 SEND_TIMEOUT = 1.0
@@ -109,7 +110,15 @@ async def run_evidence_dialogue(
         )
         if ticket is None or expected != generation:
             return
-        prepared = await asyncio.wait_for(service.prepare(ticket, turn), timeout=DB_TIMEOUT)
+        if fixture_command(turn) is not None:
+            mode = await service.process_fixture(ticket, turn)
+            if expected != generation:
+                return
+            prepared = await asyncio.wait_for(
+                service.prepare(ticket, turn, operational_mode=mode), timeout=DB_TIMEOUT
+            )
+        else:
+            prepared = await asyncio.wait_for(service.prepare(ticket, turn), timeout=DB_TIMEOUT)
         prepared_at = perf_counter()
         if expected != generation:
             return

@@ -1,12 +1,43 @@
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
-from app.policy_assistant.contracts import CoverRules, ExpenseRules
+from app.policy_assistant.calculations import expense, round_half_up_fraction
+from app.policy_assistant.contracts import AnswerInputs, CoverRules, ExpenseRules, ReviewedRules
 from tests.unit.test_customer_policy_uploads import create_policy
 from tests.unit.test_customer_policy_uploads import private_client as private_client
 from tests.unit.test_customer_policy_waiting import approve, member, upload
+
+
+def test_room_proportion_rounds_exact_half_paise() -> None:
+    selected = uuid.uuid4()
+    refs = [{"document_id": str(uuid.uuid4()), "pdf_page": 1,
+             "clause": "Synthetic", "quote": "Synthetic room rule"}]
+    rules = ReviewedRules.model_validate({
+        "expense": {"member_ids": [selected], "eligibility_scope": "Synthetic charges",
+            "eligible_categories": ["room", "surgery"], "excluded_categories": [],
+            "copay_basis_points": 0, "deductible_paise": 0, "deductible_basis": "per_claim",
+            "room_cap_per_day_paise": 12005, "proportionate_categories": ["surgery"],
+            "order": "eligibility_room_deductible_copay", "rounding": "nearest_paise_half_up",
+            "references": refs},
+        "cover": {"sum_insured_paise": 1000000, "basis": "individual",
+            "policy_year_start": "2026-01-01", "policy_year_end": "2026-12-31",
+            "member_ids": [selected], "aggregate_deductible_paise": 0,
+            "aggregate_basis": "per_member", "references": refs},
+    })
+    inputs = AnswerInputs.model_validate({
+        "as_of": "2026-06-01", "history_confirmed": True, "room_days": 1,
+        "room_rate_paise": 118600, "current_claim_reference": "current",
+        "bill": [{"category": "room", "amount_paise": 118600},
+                 {"category": "surgery", "amount_paise": 59300}],
+    })
+    result = expense(rules, SimpleNamespace(id=selected), inputs)
+    assert result.status == "answered"
+    assert result.calculations[1]["result"] == 6003
+    assert result.calculations[-1]["inputs"]["eligible_paise"] == 18008
+    assert round_half_up_fraction(59300 * 12005, 118600) == 6003
 
 
 def test_arithmetic_rules_do_not_default_unknown_room_or_aggregate_limits():

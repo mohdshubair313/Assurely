@@ -55,6 +55,7 @@ from app.models.db.customer_policy import (
     CustomerPolicyTurn,
     CustomerQuestionRequest,
 )
+from app.models.db.policy_learning import PolicyLearningEvent
 from app.models.db.policy_terms import PolicyTerms
 from app.models.db.user import User
 from tests.unit.test_customer_policy_uploads import pdf_bytes
@@ -116,6 +117,7 @@ async def prepare():
             CustomerPolicyReview,
             CustomerPolicyReviewEvent,
             CustomerQuestionRequest,
+            PolicyLearningEvent,
         ):
             await connection.run_sync(model.__table__.create)
     async with factory() as db, db.begin():
@@ -147,6 +149,14 @@ async def prepare():
         "synthetic-schedule-24.pdf": (
             "SYNTHETIC FIXTURE ONLY\nPersonal schedule. "
             "PED waiting period: 24 calendar months."
+        ),
+        "synthetic-life-wording.pdf": (
+            "SYNTHETIC FIXTURE ONLY\n"
+            "The selected death benefit is stated in the personal schedule."
+        ),
+        "synthetic-life-schedule.pdf": (
+            "SYNTHETIC FIXTURE ONLY\n"
+            "The selected death benefit is stated in the personal schedule."
         ),
         "synthetic-schedule.pdf": (
             "SYNTHETIC FIXTURE ONLY\nPersonal schedule for Synthetic member.\n"

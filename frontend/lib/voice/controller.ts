@@ -1,10 +1,10 @@
 /** Browser media only. This controller has no dispatch, settlement or provider-end authority. */
 export type MediaState = "idle" | "connecting" | "connected" | "reconnecting" | "disconnected" | "blocked";
-export type MediaSnapshot = Readonly<{ state: MediaState; microphone: boolean; microphoneActivity: boolean; playbackBlocked: boolean; quality: string; message: string }>;
+export type MediaSnapshot = Readonly<{ state: MediaState; microphone: boolean; microphoneActivity: boolean; remoteSpeaking: boolean; playbackBlocked: boolean; quality: string; message: string }>;
 export type VoiceConnection = Readonly<{ sessionId: string; roomName: string; url: string; token: string; expiresAt: number; synthetic: true }>;
 export type VoiceConsent = Readonly<{ aiDisclosureAccepted: boolean; microphone: boolean; vendorProcessing: boolean }>;
 export type AuthorizationReceipt = Readonly<{ sessionId: string; roomName: string; allowed: boolean; expiresAt: number }>;
-type MediaRoomEvent = "connected" | "reconnecting" | "disconnected" | "playback-blocked" | "quality" | "microphone-activity" | "microphone-lost";
+type MediaRoomEvent = "connected" | "reconnecting" | "disconnected" | "playback-blocked" | "quality" | "remote-activity" | "microphone-activity" | "microphone-lost";
 export interface MediaRoom {
   connect(url: string, token: string): Promise<void>;
   disconnect(): Promise<void>;
@@ -19,7 +19,7 @@ export interface VoiceMediaDependencies {
   now?: () => number;
   schedule?: (callback: () => void) => () => void;
 }
-const initial: MediaSnapshot = { state: "idle", microphone: false, microphoneActivity: false, playbackBlocked: false, quality: "unknown", message: "Audio is not connected." };
+const initial: MediaSnapshot = { state: "idle", microphone: false, microphoneActivity: false, remoteSpeaking: false, playbackBlocked: false, quality: "unknown", message: "Audio is not connected." };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Keep in sync with MANAGED_RTC_HOSTS on the backend.
 const hosts = new Set([
@@ -105,7 +105,7 @@ export class VoiceMediaController {
         if (event === "reconnecting") {
           this.transportConnected = false;
           ++this.transportRevision;
-          this.update({ state: "reconnecting", microphone: false, microphoneActivity: false, message: "Reconnecting to the same session. Microphone remains muted." });
+          this.update({ state: "reconnecting", remoteSpeaking: false, microphone: false, microphoneActivity: false, message: "Reconnecting to the same session. Microphone remains muted." });
           void room.microphone(false).catch(() => { if (generation === this.generation) return this.detach("blocked", "Microphone state could not be confirmed."); });
         }
         if (event === "connected") { this.transportConnected = true; void this.checkAuthorization(); }
@@ -116,7 +116,11 @@ export class VoiceMediaController {
           ++this.transportRevision;
           this.update({ microphone: false, microphoneActivity: false, message: "Microphone connection was interrupted. Enable it again when ready." });
         }
-        if (event === "playback-blocked") this.update({ playbackBlocked: true });
+        if (event === "playback-blocked") this.update({ playbackBlocked: true, remoteSpeaking: false });
+        if (event === "remote-activity" && this.snapshot.state !== "reconnecting") {
+          const remoteSpeaking = value === "speaking" && !this.snapshot.playbackBlocked;
+          if (remoteSpeaking !== this.snapshot.remoteSpeaking) this.update({ remoteSpeaking });
+        }
         if (event === "quality") this.update({ quality: ["excellent", "good", "poor", "lost"].includes(value ?? "") ? value! : "unknown" });
       });
       const connectingRevision = this.transportRevision;
@@ -202,7 +206,7 @@ export class VoiceMediaController {
     this.cancelHeartbeat?.(); this.cancelHeartbeat = undefined;
     this.cancelEvents?.(); this.cancelEvents = undefined;
     const room = this.room; this.room = null; this.connection = null; this.consent = false;
-    this.update({ state, microphone: false, microphoneActivity: false, playbackBlocked: false, message });
+    this.update({ state, microphone: false, microphoneActivity: false, remoteSpeaking: false, playbackBlocked: false, message });
     if (room) {
       await bounded(room.microphone(false), 2000).catch(() => {});
       await bounded(room.disconnect(), 2000).catch(() => {});

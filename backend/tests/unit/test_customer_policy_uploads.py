@@ -27,6 +27,7 @@ from app.models.db.customer_policy import (
     CustomerPolicyTurn,
     CustomerQuestionRequest,
 )
+from app.models.db.policy_learning import PolicyLearningEvent
 from app.models.db.policy_terms import PolicyTerms
 from app.models.db.user import User
 from app.policy_assistant.documents import extract_pdf
@@ -79,6 +80,7 @@ async def private_client(tmp_path, monkeypatch):
         CustomerPolicyReview.__table__,
         CustomerPolicyReviewEvent.__table__,
         CustomerQuestionRequest.__table__,
+        PolicyLearningEvent.__table__,
     ]
     async with engine.begin() as connection:
         await connection.execute(text("CREATE TABLE policy_documents (id CHAR(32) PRIMARY KEY)"))

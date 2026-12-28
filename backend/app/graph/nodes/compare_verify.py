@@ -340,11 +340,17 @@ def _lookup_premium(
 # ── Eligibility helper ────────────────────────────────────────────────────────
 
 
-def _check_eligibility(terms: PolicyTerms, user_profile: dict[str, Any]) -> bool:
-    """True if the user's age falls within the policy's entry window."""
-    user_age = int(user_profile.get("age", 0))
-    if not user_age:
-        return True  # cannot determine — assume eligible until profile complete
+def _check_eligibility(terms: PolicyTerms, user_profile: dict[str, Any]) -> bool | None:
+    """Return True/False when age is supplied, or None when age is missing/unknown."""
+    raw_age = user_profile.get("age")
+    if isinstance(raw_age, bool) or raw_age is None:
+        return None
+    try:
+        user_age = int(raw_age)
+    except (TypeError, ValueError):
+        return None
+    if user_age <= 0:
+        return None
     if terms.entry_age_min and user_age < terms.entry_age_min:
         return False
     return not (terms.entry_age_max and user_age > terms.entry_age_max)
@@ -475,7 +481,9 @@ async def compare_verify_node(state: SessionState) -> dict[str, Any]:
         medium_clauses = [c for c in clauses if c["severity"] == "medium"]
 
         fit_notes: list[str] = []
-        if not eligible:
+        if eligible is None:
+            fit_notes.append("Applicant age is missing; entry-age eligibility is unknown.")
+        elif not eligible:
             fit_notes.append("User's age falls outside this policy's entry window.")
         if high_clauses:
             fit_notes.append(
@@ -490,6 +498,9 @@ async def compare_verify_node(state: SessionState) -> dict[str, Any]:
         if not fit_notes:
             fit_notes.append("No clauses directly conflict with stated profile at this time.")
 
+        eligibility_status = (
+            "unknown" if eligible is None else ("eligible" if eligible else "ineligible")
+        )
         entry: dict[str, Any] = {
             "policy_document_id": str(doc.id),
             "policy_terms_id": str(terms.id),
@@ -498,6 +509,7 @@ async def compare_verify_node(state: SessionState) -> dict[str, Any]:
             "insurer": doc.insurer,
             "product_name": doc.product_name,
             "eligible": eligible,
+            "eligibility_status": eligibility_status,
             "sum_insured_range_inr": {
                 "min": int(terms.sum_insured_min or 0),
                 "max": int(terms.sum_insured_max or 0),
@@ -561,7 +573,13 @@ async def compare_verify_node(state: SessionState) -> dict[str, Any]:
         "risk_adjusted_target_si_inr": {
             "value": target_si,
             "source": "app.calculators.risk_profile (deterministic)",
-            "last_verified": datetime.now(UTC).date().isoformat(),
+            "assumptions_status": risk_output.get(
+                "assumptions_status", "unverified_development_only"
+            ),
+            "last_verified": None,
+            "note": (
+                "Unverified development assumption — not a validated medical-cost benchmark."
+            ),
         },
         # Need-fit view — not a ranking.
         # explanation_report (Stage 5) will use this to produce prose for the user.

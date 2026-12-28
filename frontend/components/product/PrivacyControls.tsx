@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { RiShieldCheckLine } from "@create-ui/assets/icons";
+import { ShieldCheckIcon } from "@/components/brand/AssurelyIcons";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/createui/accordion";
 import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
@@ -17,6 +17,11 @@ const choices: { scope: ConsentScope; label: string; hint: string }[] = [
     hint: "Allows analyzing the health and family details submitted for this case.",
   },
   {
+    scope: "process_life_policy",
+    label: "Process private life policy documents",
+    hint: "Allows reading uploaded life wording, schedule, and endorsements for independently reviewed explanations. Separate from health comparisons and voice sharing.",
+  },
+  {
     scope: "save_profile",
     label: "Remember your profile for returning visits",
     hint: "Allows signed-in profile reuse until you withdraw permission.",
@@ -29,34 +34,35 @@ const choices: { scope: ConsentScope; label: string; hint: string }[] = [
 ];
 
 export default function PrivacyControls() {
-  const { run, busy, notice, notify } = useCaseTask("privacy");
+  const { run, busy, notice, notify, pendingAction } = useCaseTask("privacy");
   const [confirm, setConfirm] = useState(false);
   const [current, setCurrent] = useState<Awaited<ReturnType<typeof getConsents>> | null>(null);
 
   return (
     <Accordion type="single" collapsible appearance="outline-rounded">
       <AccordionItem value="privacy-controls">
-        <AccordionTrigger icon={<RiShieldCheckLine />}>
+        <AccordionTrigger icon={<ShieldCheckIcon size={16} accent="sky" />}>
           <span>Privacy and consent</span>
         </AccordionTrigger>
         <AccordionContent>
-          <p className="text-body-xs text-placeholder leading-relaxed">
-            Consent purposes, version 2026-11-04. Audio, transcripts and voice vendors are not included. Withdrawal stops future use; existing case reports and audit records are retained.
+          <p className="text-body-xs leading-relaxed text-placeholder">
+            Health, profile, and updates use purpose version 2026-11-04; private life policy documents use life-policy-2026-12-25. Audio, transcripts and voice vendors are not included. Withdrawal stops future use; existing case reports and audit records are retained.
           </p>
 
           <div>
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant="neutral-light"
               appearance="outline"
-              loading={busy}
+              className="min-h-11"
+              loading={pendingAction === "load"}
               disabled={busy}
               onClick={() =>
                 void run(async ({ signal, commit }) => {
                   const result = await getConsents({ signal });
                   commit(() => setCurrent(result));
-                })
+                }, "load")
               }
             >
               <ButtonLabel>Load current choices</ButtonLabel>
@@ -71,7 +77,7 @@ export default function PrivacyControls() {
               return (
                 <div
                   key={scope}
-                  className="flex flex-col gap-2.5 rounded-xl border border-light bg-weakest p-3.5"
+                  className="flex flex-col gap-2.5 rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface-alt)]/55 p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-body-sm font-medium text-strongest">{label}</span>
@@ -85,9 +91,11 @@ export default function PrivacyControls() {
                       <Button
                         key={action}
                         type="button"
-                        size="sm"
+                        size="md"
                         variant={action === "grant" ? "primary" : "neutral-light"}
                         appearance="outline"
+                        className="min-h-11"
+                        loading={pendingAction === `consent:${scope}:${action}`}
                         disabled={busy}
                         onClick={() =>
                           void run(async ({ signal, commit }) => {
@@ -96,7 +104,7 @@ export default function PrivacyControls() {
                               setCurrent(null);
                               notify(`${label}: ${result.status}. Receipt recorded at ${result.timestamp}.`);
                             });
-                          })
+                          }, `consent:${scope}:${action}`)
                         }
                       >
                         <ButtonLabel>{action === "grant" ? "Allow" : "Withdraw"}</ButtonLabel>
@@ -114,9 +122,10 @@ export default function PrivacyControls() {
             <div>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="danger"
                 appearance="outline"
+                className="min-h-11"
                 disabled={busy}
                 onClick={() => setConfirm(true)}
               >
@@ -131,9 +140,11 @@ export default function PrivacyControls() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="danger"
                   appearance="solid"
+                  className="min-h-11"
+                  loading={pendingAction === "delete-profile"}
                   disabled={busy}
                   onClick={() =>
                     void run(async ({ signal, commit }) => {
@@ -142,16 +153,17 @@ export default function PrivacyControls() {
                         setConfirm(false);
                         notify(result.deleted ? "Saved profile deleted." : "No saved profile was present.");
                       });
-                    })
+                    }, "delete-profile")
                   }
                 >
                   <ButtonLabel>Confirm profile deletion</ButtonLabel>
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="neutral-light"
                   appearance="ghost"
+                  className="min-h-11"
                   disabled={busy}
                   onClick={() => setConfirm(false)}
                 >

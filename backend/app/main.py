@@ -110,7 +110,7 @@ class GatewayBoundary:
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application startup and shutdown lifecycle hooks."""
     settings = get_settings()
-    boundary = LoggingBoundary(settings)
+    boundary = LoggingBoundary(settings, require_posix=(settings.environment != "development"))
     app.state.exception_sink = boundary.sink
 
     async def retention_loop() -> None:

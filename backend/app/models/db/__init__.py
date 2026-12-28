@@ -32,6 +32,7 @@ from app.models.db.decision_trace import DecisionTrace  # noqa: F401, E402
 from app.models.db.escalation import Escalation  # noqa: F401, E402
 from app.models.db.human_review import HumanReviewRequest  # noqa: F401, E402
 from app.models.db.policy_document import PolicyDocument  # noqa: F401, E402
+from app.models.db.policy_learning import PolicyLearningEvent  # noqa: F401, E402
 from app.models.db.policy_publication import (  # noqa: F401, E402
     PolicyPublication,
     PolicyPublicationEvent,
@@ -48,6 +49,11 @@ from app.models.db.report_release import (  # noqa: F401, E402
     ReleaseReceipt,
     ReportHead,
     TurnRecoveryReceipt,
+)
+from app.models.db.scenario_history import (  # noqa: F401, E402
+    ScenarioHistoryHead,
+    ScenarioMutationReceipt,
+    ScenarioSnapshot,
 )
 from app.models.db.session import Session  # noqa: F401, E402
 from app.models.db.user import User  # noqa: F401, E402
@@ -84,6 +90,7 @@ __all__ = [
     "Escalation",
     "HumanReviewRequest",
     "PolicyDocument",
+    "PolicyLearningEvent",
     "PolicyPublication",
     "PolicyPublicationEvent",
     "PolicyReviewDraft",
@@ -94,6 +101,9 @@ __all__ = [
     "PolicyWorkflowReceipt",
     "ReleaseReceipt",
     "ReportHead",
+    "ScenarioHistoryHead",
+    "ScenarioMutationReceipt",
+    "ScenarioSnapshot",
     "Session",
     "TurnRecoveryReceipt",
     "User",

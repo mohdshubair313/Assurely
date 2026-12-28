@@ -67,3 +67,26 @@ export async function accessToken() {
   const data = value ? unseal(value) : null;
   return typeof data?.token === "string" ? data.token : undefined;
 }
+
+/** Legacy sessions obtain their account scope from the authenticated API. */
+export async function workspaceAccountId(token: string): Promise<string | null> {
+  if (authMode !== "legacy_oidc") return null;
+  try {
+    const base = new URL(process.env.BACKEND_URL ?? "http://127.0.0.1:8000");
+    if (base.username || base.password || base.pathname !== "/" || base.search || base.hash ||
+        !["http:", "https:"].includes(base.protocol) ||
+        (process.env.NODE_ENV === "production" && base.protocol !== "https:" &&
+         !(base.hostname === "api" && process.env.BACKEND_PRIVATE_NETWORK === "1"))) return null;
+    const gateway = process.env.BACKEND_GATEWAY_TOKEN ?? "";
+    if (process.env.NODE_ENV === "production" && gateway.length < 32) return null;
+    const response = await fetch(new URL("/v1/me", base), {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5_000),
+      headers: { Authorization: `Bearer ${token}`,
+        ...(gateway ? { "X-Assurely-Gateway-Key": gateway } : {}) },
+    });
+    if (!response.ok) return null;
+    const value: unknown = await response.json();
+    const id = value && typeof value === "object" && "user_id" in value ? value.user_id : null;
+    return typeof id === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : null;
+  } catch { return null; }
+}

@@ -31,6 +31,38 @@ from app.core.correlation import current_node, current_turn
 # RestrictedExceptionHandler.__init__ blocks actual use before these run.
 
 
+_POSIX_DEFAULT_EXCEPTION_DIR = "/var/log/insuranceai/private"
+
+
+def _backend_local_dir(subdir: str) -> Path:
+    return Path(__file__).resolve().parents[2] / ".local" / subdir
+
+
+def _is_reparse_or_symlink_stat(info: os.stat_result) -> bool:
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if reparse_flag:
+        attrs = getattr(info, "st_file_attributes", 0)
+        if attrs & reparse_flag:
+            return True
+    return False
+
+
+def _assert_no_symlinks(path: Path, message: str) -> None:
+    if os.name == "posix":
+        if path.resolve(strict=False) != path:
+            raise RuntimeError(message)
+        return
+    for candidate in (path, *path.parents):
+        try:
+            info = os.lstat(candidate)
+        except FileNotFoundError:
+            continue
+        if candidate.is_symlink() or _is_reparse_or_symlink_stat(info):
+            raise RuntimeError(message)
+
+
 def _geteuid() -> int:
     """Return the effective UID, or 0 on non-POSIX (guarded by the POSIX check)."""
     fn = getattr(os, "geteuid", None)
@@ -322,22 +354,41 @@ class RestrictedExceptionHandler(logging.Handler):
     max_records: int
     failed: bool
 
-    def __init__(self, directory: str, retention_hours: int, max_records: int) -> None:
+    def __init__(
+        self,
+        directory: str,
+        retention_hours: int,
+        max_records: int,
+        *,
+        require_posix: bool = True,
+    ) -> None:
         super().__init__()
-        if os.name != "posix":
+        if require_posix and os.name != "posix":
             raise RuntimeError("Restricted logging requires POSIX permissions; use Docker")
-        self.directory = Path(directory).absolute()
-        if self.directory.resolve() != self.directory:
-            raise RuntimeError("Exception directory must not contain symlinks")
+        if os.name != "posix":
+            normalized = directory.replace("\\", "/").rstrip("/")
+            if normalized == _POSIX_DEFAULT_EXCEPTION_DIR:
+                self.directory = _backend_local_dir("exception-logs").absolute()
+            else:
+                self.directory = Path(directory).absolute()
+        else:
+            self.directory = Path(directory).absolute()
+        _assert_no_symlinks(self.directory, "Exception directory must not contain symlinks")
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if self.directory.stat().st_uid != _geteuid():
-            raise RuntimeError("Exception directory must belong to the service account")
-        self.directory.chmod(0o700)
+        if os.name == "posix":
+            if self.directory.stat().st_uid != _geteuid():
+                raise RuntimeError("Exception directory must belong to the service account")
+            self.directory.chmod(0o700)
+        elif not self.directory.is_dir():
+            raise RuntimeError("Exception directory must be a directory")
+        _assert_no_symlinks(self.directory, "Exception directory must not contain symlinks")
         self.retention_seconds = retention_hours * 3600
         self.max_records = max_records
         self.failed = False
         # Fail startup if writes or retention cannot be enforced.
         probe = self.directory / (uuid.uuid4().hex + ".probe")
+        if os.name != "posix":
+            _assert_no_symlinks(probe, "Exception directory must not contain symlinks")
         fd = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY | _o_nofollow(), 0o600)
         os.close(fd)
         probe.unlink()
@@ -353,9 +404,14 @@ class RestrictedExceptionHandler(logging.Handler):
                 if not _RECORD_NAME.fullmatch(path.name):
                     continue
                 info = path.lstat()
-                if not stat.S_ISREG(info.st_mode) or info.st_uid != _geteuid():
+                if not stat.S_ISREG(info.st_mode):
                     raise RuntimeError("Unsafe exception record permissions")
-                path.chmod(0o600)
+                if os.name == "posix":
+                    if info.st_uid != _geteuid():
+                        raise RuntimeError("Unsafe exception record permissions")
+                    path.chmod(0o600)
+                elif path.is_symlink() or _is_reparse_or_symlink_stat(info):
+                    raise RuntimeError("Unsafe exception record permissions")
                 if info.st_mtime <= cutoff:
                     path.unlink()
                 else:
@@ -367,6 +423,8 @@ class RestrictedExceptionHandler(logging.Handler):
         # This handler receives only already-sanitized records from PrivacyFilter.
         payload: dict[str, Any] = record.__dict__["restricted_payload"]
         path = self.directory / (payload["error_ref"] + ".json")
+        if os.name != "posix":
+            _assert_no_symlinks(path, "Exception directory must not contain symlinks")
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | _o_nofollow(), 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(payload, stream, ensure_ascii=True)
@@ -459,11 +517,21 @@ class SafeStreamHandler(logging.StreamHandler[TextIO]):
 class LoggingBoundary:
     """Install once per app lifespan and restore host/test logging on shutdown."""
 
-    def __init__(self, settings: Settings, stream: TextIO | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        stream: TextIO | None = None,
+        *,
+        require_posix: bool | None = None,
+    ) -> None:
+        effective_require_posix = (
+            settings.environment != "development" if require_posix is None else require_posix
+        )
         self.sink = RestrictedExceptionHandler(
             settings.exception_log_dir,
             settings.exception_log_retention_hours,
             settings.exception_log_max_records,
+            require_posix=effective_require_posix,
         )
         self.handler = SafeStreamHandler(stream)
         self.handler.addFilter(PrivacyFilter(self.sink))

@@ -42,7 +42,12 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.correlation import correlation_scope, current_turn, node_scope
-from app.core.exception_log import safe_exception
+from app.core.exception_log import (
+    _assert_no_symlinks,
+    _backend_local_dir,
+    _is_reparse_or_symlink_stat,
+    safe_exception,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -466,46 +471,82 @@ def _screen_document_impl(
 class QuarantineStore:
     """Private, restartable review queue for quarantined document metadata."""
 
-    def __init__(self, log_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        log_path: Path | None = None,
+        *,
+        require_posix: bool | None = None,
+    ) -> None:
         self._lock = threading.Lock()
         self._records: list[QuarantineRecord] = []
+        settings = get_settings()
+        self._require_posix = (
+            settings.environment != "development" if require_posix is None else require_posix
+        )
         if log_path is None:
-            settings = get_settings()
-            log_dir = Path(settings.exception_log_dir).parent / "quarantine"
+            raw_dir = Path(settings.exception_log_dir)
+            if os.name != "posix" and not self._require_posix:
+                normalized = settings.exception_log_dir.replace("\\", "/").rstrip("/")
+                if normalized == "/var/log/insuranceai" or normalized.startswith(
+                    "/var/log/insuranceai/"
+                ):
+                    log_dir = _backend_local_dir("quarantine")
+                else:
+                    log_dir = raw_dir.parent / "quarantine"
+            else:
+                log_dir = raw_dir.parent / "quarantine"
             self.log_path = log_dir / "quarantine_records.jsonl"
         else:
-            self.log_path = log_path
+            if os.name != "posix" and not self._require_posix:
+                normalized = str(log_path).replace("\\", "/")
+                if normalized == "/var/log/insuranceai" or normalized.startswith(
+                    "/var/log/insuranceai/"
+                ):
+                    self.log_path = _backend_local_dir("quarantine") / "quarantine_records.jsonl"
+                else:
+                    self.log_path = log_path
+            else:
+                self.log_path = log_path
         self.log_path = self.log_path.absolute()
         self._secure_storage()
         self._load_records()
 
     def _secure_storage(self) -> None:
         """Create the queue with owner-only POSIX permissions and reject links."""
-        if os.name != "posix":
+        if self._require_posix and os.name != "posix":
             raise RuntimeError(
                 "Restricted quarantine storage requires POSIX permissions; use Docker"
             )
-        if self.log_path.resolve(strict=False) != self.log_path:
-            raise RuntimeError("Quarantine path must not contain symlinks")
+        _assert_no_symlinks(self.log_path, "Quarantine path must not contain symlinks")
         self.log_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         parent = self.log_path.parent
-        parent_info = parent.stat()
-        if parent_info.st_uid != _geteuid() or not stat.S_ISDIR(parent_info.st_mode):
+        parent_info = parent.lstat()
+        if not stat.S_ISDIR(parent_info.st_mode):
             raise RuntimeError("Quarantine directory must belong to the service account")
-        parent.chmod(0o700)
+        if os.name == "posix":
+            if parent_info.st_uid != _geteuid():
+                raise RuntimeError("Quarantine directory must belong to the service account")
+            parent.chmod(0o700)
+        elif parent.is_symlink() or _is_reparse_or_symlink_stat(parent_info):
+            raise RuntimeError("Quarantine path must not contain symlinks")
         flags = os.O_CREAT | os.O_WRONLY | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(self.log_path, flags, 0o600)
         try:
             info = os.fstat(fd)
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_uid != _geteuid()
-                or info.st_nlink != 1
-            ):
+            if not stat.S_ISREG(info.st_mode):
                 raise RuntimeError(
                     "Quarantine file must be a regular file owned by the service account"
                 )
-            _fchmod(fd, 0o600)
+            if os.name == "posix":
+                if info.st_uid != _geteuid() or info.st_nlink != 1:
+                    raise RuntimeError(
+                        "Quarantine file must be a regular file owned by the service account"
+                    )
+                _fchmod(fd, 0o600)
+            else:
+                path_info = self.log_path.lstat()
+                if self.log_path.is_symlink() or _is_reparse_or_symlink_stat(path_info):
+                    raise RuntimeError("Quarantine path must not contain symlinks")
         finally:
             os.close(fd)
 
@@ -574,13 +615,12 @@ class QuarantineStore:
             fd = os.open(self.log_path, flags)
             try:
                 info = os.fstat(fd)
-                if (
-                    not stat.S_ISREG(info.st_mode)
-                    or info.st_uid != _geteuid()
-                    or info.st_nlink != 1
-                ):
+                if not stat.S_ISREG(info.st_mode):
                     raise RuntimeError("Unsafe quarantine record file")
-                _fchmod(fd, 0o600)
+                if os.name == "posix":
+                    if info.st_uid != _geteuid() or info.st_nlink != 1:
+                        raise RuntimeError("Unsafe quarantine record file")
+                    _fchmod(fd, 0o600)
                 payload = (
                     json.dumps(record.model_dump(), ensure_ascii=False) + "\n"
                 ).encode("utf-8")

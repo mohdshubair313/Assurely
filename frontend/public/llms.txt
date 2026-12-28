@@ -1,0 +1,40 @@
+# Assurely
+
+> Evidence-backed health insurance transparency for India. Translate policy clauses, explore need-fit trade-offs, verify citations and dates, and prepare clear questions for an advisor.
+
+Website: https://assurely.shubair.in
+Open-source repository: https://github.com/mohdshubair313/assurely
+Scope: Health insurance in India (Phase 1 web channel)
+
+## Core Principles
+
+- Need-fit comparison only: Assurely examines policy conditions against household needs, disclosures, and budget trade-offs rather than declaring a single universal winner.
+- Evidence before conclusions: Policy-specific figures, eligibility, exclusions, limits, and waiting periods require sourced policy wording or deterministic schedule lookups.
+- Source and verification date on claims: Every policy-specific claim carries its source reference and last-verified date (or explicitly notes when information remains unverified).
+- Human review and consent: Signing in does not grant insurance processing consent. Users explicitly control document processing consent, voice microphone consent, and advisor escalation.
+- Transparent AI assistance: Automated explanations and the voice workspace guide (Sanjay) are clearly disclosed as AI-assisted and do not replace regulated advice.
+
+## Public Pages
+
+- [Home](https://assurely.shubair.in/): Overview of Assurely, interactive Policy Decoder preview (room rent, waiting periods, co-payment, sum insured, day-care, existing conditions), statement explorer, audit-trail preview, and FAQ.
+- [How It Works](https://assurely.shubair.in/how-it-works): Detailed guide to how Assurely processes documents, frames need-fit comparisons, and keeps human review accessible.
+- [Clause Guides Hub](https://assurely.shubair.in/guides): Educational reference library for reading Indian health insurance policy wording and CIS documents.
+- [Room Rent Limits & Proportionate Deduction](https://assurely.shubair.in/guides/room-rent-deduction): How hospital room-category caps affect linked billing heads.
+- [Waiting Periods Explained](https://assurely.shubair.in/guides/waiting-periods): Initial, specific-ailment, and pre-existing disease waiting clocks and member start dates.
+- [Co-Payment Clauses & Trade-Offs](https://assurely.shubair.in/guides/co-payment): Mandatory vs voluntary co-pay, zonal triggers, and deductible differences.
+- [Portability & Continuity Credits](https://assurely.shubair.in/guides/portability): Timing, underwriting reality, and continuity documentation checklists.
+
+## Private Product Areas (Sign-in Required)
+
+- Workspace (`/workspace`): Upload and read a health insurance policy PDF, ask source-linked questions, review extracted clauses, and open the voice guide.
+- Guided Intake (`/intake`): Structured household and policy context collection before comparison.
+- Report View (`/comparison`): Need-fit comparison view with explicit trade-offs, caveats, and verification status.
+- Review Status (`/handoff`): Track items requiring human advisor review and escalation.
+- Voice Guide (`/voice-development`): Optional AI-disclosed voice orientation session with explicit microphone pre-check and consent gates.
+
+## Contributing & Details
+
+- Full structured guide for answer engines: https://assurely.shubair.in/llms-full.txt
+- Sitemap: https://assurely.shubair.in/sitemap.xml
+- Robots policy: https://assurely.shubair.in/robots.txt
+- Source code and contributions: https://github.com/mohdshubair313/assurely

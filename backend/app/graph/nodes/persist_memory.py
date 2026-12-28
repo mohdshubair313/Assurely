@@ -238,6 +238,9 @@ def _profile_memory_consent_granted(state: SessionState) -> bool:
 
 async def persist_memory_node(state: SessionState) -> dict[str, Any]:
     """Write the unconditional decision trace; never infer profile consent."""
+    if state.get("life_policy_request") is not None:
+        # Owner-scoped policy turns/review receipts already provide durable history.
+        return {}
     raw_session_id = state.get("session_id") or ""
     if not raw_session_id:
         raise ValueError("persist_memory requires a session_id")

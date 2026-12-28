@@ -4,6 +4,7 @@ import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -12,9 +13,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.consent import CONSENT_VERSION, LIFE_POLICY_CONSENT_VERSION
 from app.core.security import require_authenticated_user_id
 from app.db.policy_review_store import WorkflowError
 from app.db.policy_rule_draft import _unique_object
+from app.models.db.consent_record import ConsentRecord
 from app.models.db.customer_policy import CustomerPolicy, CustomerPolicyTurn
 from app.policy_assistant import store
 from app.policy_assistant.contracts import (
@@ -30,6 +33,21 @@ router = APIRouter(prefix="/customer-policies")
 Owner = Annotated[uuid.UUID, Depends(require_authenticated_user_id)]
 CommandType = TypeVar("CommandType", bound=Command)
 processing_slots = asyncio.Semaphore(2)
+PROCESSING_QUEUE_SECONDS = 3.0
+
+
+@asynccontextmanager
+async def processing_slot() -> AsyncIterator[None]:
+    try:
+        await asyncio.wait_for(processing_slots.acquire(), timeout=PROCESSING_QUEUE_SECONDS)
+    except TimeoutError as exc:
+        raise HTTPException(
+            429, "Document processing is busy. Retry shortly.", headers={"Retry-After": "3"}
+        ) from exc
+    try:
+        yield
+    finally:
+        processing_slots.release()
 
 
 def session_factory() -> Any:
@@ -82,12 +100,21 @@ async def command(request: Request, model: type[CommandType], limit: int = 65_53
 
 @router.get("")
 async def list_policies(owner: Owner, db: Database) -> dict[str, Any]:
-    await store.consent(db, owner)
+    receipts = list(await db.scalars(select(ConsentRecord).where(
+        ConsentRecord.user_id == owner, ConsentRecord.revoked_at.is_(None)
+    ).with_for_update(read=True)))
+    allowed = [kind for kind, scope, version in (
+        ("health", "process_comparison", CONSENT_VERSION),
+        ("life", "process_life_policy", LIFE_POLICY_CONSENT_VERSION),
+    ) if any(row.scope == scope and row.purpose_version == version for row in receipts)]
+    if not allowed:
+        raise WorkflowError(403, "Allow the current policy-processing purpose before continuing.")
     policies = await db.scalars(
         select(CustomerPolicy)
         .where(
             CustomerPolicy.owner_id == owner,
             CustomerPolicy.archived.is_(False),
+            CustomerPolicy.product_kind.in_(allowed),
         )
         .order_by(CustomerPolicy.created_at.desc())
         .limit(30)
@@ -134,7 +161,7 @@ async def delete_document(
 async def process_document(
     policy_id: uuid.UUID, document_id: uuid.UUID, owner: Owner
 ) -> dict[str, Any]:
-    async with processing_slots:
+    async with processing_slot():
         try:
             async with session_factory()() as db, db.begin():
                 policy = await store.owned(db, owner, policy_id)
@@ -192,7 +219,14 @@ async def ask_question(
     from app.policy_assistant.answers import question
 
     policy = await store.owned(db, owner, policy_id)
-    return await question(db, policy, await command(request, QuestionCommand))
+    selected = await command(request, QuestionCommand)
+    if policy.product_kind == "life":
+        from app.policy_assistant.life_graph import run_life_question
+
+        # Release the request's row lock before the graph opens its own transactions.
+        await db.commit()
+        return await run_life_question(owner, policy_id, selected)
+    return await question(db, policy, selected)
 
 
 @router.post("/{policy_id}/voice-simulation")
@@ -241,3 +275,22 @@ async def read_answer(
     if turn is None:
         raise HTTPException(404, "This private conversation is unavailable.")
     return await evaluate(db, policy, turn)
+
+
+@router.get("/{policy_id}/learning")
+async def policy_learning(
+    policy_id: uuid.UUID, member_id: uuid.UUID, owner: Owner, db: Database,
+) -> dict[str, Any]:
+    from app.policy_assistant.learning import view
+
+    return await view(db, await store.owned(db, owner, policy_id), member_id)
+
+
+@router.post("/{policy_id}/learning")
+async def update_policy_learning(
+    policy_id: uuid.UUID, request: Request, owner: Owner, db: Database,
+) -> dict[str, Any]:
+    from app.policy_assistant.learning import LearningCommand, update
+
+    policy = await store.owned(db, owner, policy_id)
+    return await update(db, policy, await command(request, LearningCommand))

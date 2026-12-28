@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { RiRefreshLine, RiShieldCheckLine } from "@create-ui/assets/icons";
+import { RefreshIcon, ShieldCheckIcon } from "@/components/brand/AssurelyIcons";
 import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
 import { InlineAlert, InlineAlertContent, InlineAlertDescription } from "@/components/createui/inline-alert";
@@ -39,13 +39,20 @@ export default function ReportSpeechConsent({
   return (
     <section
       aria-label="Reviewed report speech permission"
-      className="flex flex-col gap-3 rounded-2xl border border-light bg-static p-6 shadow-neutral-xs"
+      className="flex flex-col gap-3 rounded-2xl border border-[#14356c]/15 bg-static p-5 shadow-neutral-xs sm:p-6 dark:border-[#a0bcde]/20 dark:bg-[#0e2240]/85"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-heading-h5 font-semibold text-strongest">
-          Reviewed report speech permission
+        <h2 className="flex items-center gap-2 text-heading-h5 font-semibold text-strongest">
+          <ShieldCheckIcon size={18} accent="gold" aria-hidden="true" />
+          <span>Reviewed report speech permission</span>
         </h2>
-        <Badge variant={badgeVariant} appearance="soft" size="sm" shape="pill">
+        <Badge
+          variant={badgeVariant}
+          appearance="soft"
+          size="sm"
+          shape="pill"
+          className="h-auto max-w-full whitespace-normal py-0.5 text-center"
+        >
           {badgeText}
         </Badge>
       </div>
@@ -61,7 +68,7 @@ export default function ReportSpeechConsent({
         <Button
           variant="neutral-light"
           appearance="ghost"
-          size="md"
+          size="lg"
           disabled={disabled || busy}
           onClick={() =>
             void run(async ({ signal, commit }) => {
@@ -76,14 +83,15 @@ export default function ReportSpeechConsent({
               );
             })
           }
+          className="min-h-11 h-auto max-w-full py-2"
         >
-          <RiRefreshLine />
-          <ButtonLabel>Load report-sharing choice</ButtonLabel>
+          <RefreshIcon size={15} />
+          <ButtonLabel className="whitespace-normal text-center">Load report-sharing choice</ButtonLabel>
         </Button>
         <Button
           variant="primary"
           appearance="outline"
-          size="md"
+          size="lg"
           disabled={disabled || busy || !current?.available || current.granted}
           onClick={() =>
             void run(async ({ signal, commit }) => {
@@ -97,14 +105,15 @@ export default function ReportSpeechConsent({
               });
             })
           }
+          className="min-h-11 h-auto max-w-full py-2"
         >
-          <RiShieldCheckLine />
-          <ButtonLabel>Allow report speech</ButtonLabel>
+          <ShieldCheckIcon size={15} />
+          <ButtonLabel className="whitespace-normal text-center">Allow report speech</ButtonLabel>
         </Button>
         <Button
           variant="danger"
           appearance="outline"
-          size="md"
+          size="lg"
           disabled={disabled || busy || current?.available === false}
           onClick={() =>
             void run(async ({ signal, commit }) => {
@@ -122,8 +131,9 @@ export default function ReportSpeechConsent({
               }
             })
           }
+          className="min-h-11 h-auto max-w-full py-2"
         >
-          <ButtonLabel>
+          <ButtonLabel className="whitespace-normal text-center">
             {active ? "Withdraw and request call end" : "Withdraw report speech"}
           </ButtonLabel>
         </Button>

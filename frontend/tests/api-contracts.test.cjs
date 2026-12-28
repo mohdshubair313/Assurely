@@ -11,6 +11,11 @@ const digest = 'a'.repeat(64);
 const cited = { sentences: [{ text: 'Synthetic clause.', citations: [{ source: 'Synthetic source', last_verified: '2026-11-03', references: [{ url: 'https://source.invalid/policy.pdf', pdf_page: 1, clause: 'Clause', quote: 'Synthetic quote' }] }] }] };
 const message = { session_id: id, reply: 'Held for review.', delivery_hold: true, missing_fields: [], escalation: true, notification_status: 'not_configured', output: {} };
 const response = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+test('private life evidence belongs on the owner-scoped policy endpoint', () => {
+  assert.throws(() => contracts.messageRequest({ session_id: id, user_message: 'Explain benefits',
+    life_policy_request: { policy_id: id, member_id: turn } }));
+});
 const humanRequest = { request_id: turn, session_id: id, status: 'pending', requested_at: '2026-11-08T10:00:00+00:00', delivery_hold: true, human_connected: false, notification_dispatched: false };
 test('human review requests reject injected authority and unsafe success states', async () => {
   assert.deepEqual(contracts.humanReviewCommand({ request_key: id }), { request_key: id });
@@ -95,6 +100,36 @@ test('server errors never reflect private backend messages and writes are never 
   let calls = 0; global.fetch = async () => { calls++; return response({ detail: 'private-health-content' }, 500); };
   await assert.rejects(client.postMessage(id, 'Question'), error => error instanceof client.ApiError && !error.message.includes('private-health-content'));
   assert.equal(calls, 1);
+});
+test('allowlisted sanitized BFF errors surface clearly while unrecognized details stay blocked', async () => {
+  global.fetch = async () => response({ detail: 'Durable recovery is unavailable in development mode.', code: 'recovery_unavailable_dev' }, 409);
+  await assert.rejects(client.reportStatus(id), error =>
+    error instanceof client.ApiError &&
+    error.status === 409 &&
+    error.code === 'recovery_unavailable_dev' &&
+    error.message === 'Durable recovery is unavailable in development mode.'
+  );
+  global.fetch = async () => response({ detail: 'Identity storage is unavailable.', code: 'identity_storage_unavailable' }, 503);
+  await assert.rejects(client.reportStatus(id), error =>
+    error instanceof client.ApiError &&
+    error.status === 503 &&
+    error.code === 'identity_storage_unavailable' &&
+    error.message === 'Identity storage is unavailable.'
+  );
+  global.fetch = async () => response({ detail: 'Live voice is not configured. The mock prototype is disabled.', code: 'voice_unavailable' }, 503);
+  await assert.rejects(client.getVoiceEntitlement(), error =>
+    error instanceof client.ApiError &&
+    error.status === 503 &&
+    error.code === 'voice_unavailable' &&
+    error.message === 'Live voice is not configured. The mock prototype is disabled.'
+  );
+  global.fetch = async () => response({ detail: 'untrusted-internal-detail', code: 'bad code!' }, 409);
+  await assert.rejects(client.reportStatus(id), error =>
+    error instanceof client.ApiError &&
+    error.status === 409 &&
+    error.code === null &&
+    !error.message.includes('untrusted-internal-detail')
+  );
 });
 test('429 preserves safe retry information and 401 remains identifiable', async () => {
   global.fetch = async () => response({}, 429, { 'Retry-After': '30' });

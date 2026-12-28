@@ -1,7 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { RiExternalLinkLine, RiFileTextLine, RiRefreshLine, RiShieldCheckLine } from "@create-ui/assets/icons";
+import {
+  ExternalLinkIcon,
+  FileClauseIcon,
+  RefreshIcon,
+  ShieldCheckIcon,
+} from "@/components/brand/AssurelyIcons";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/createui/accordion";
 import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
@@ -16,6 +21,13 @@ import { useCaseTask } from "@/hooks/use-case-task";
 import { usePrivateWorkspaceReady } from "@/hooks/use-private-workspace-ready";
 import styles from "@/app/(product)/workspace/workspace.module.css";
 
+const REVIEW_LABELS: Record<string, string> = {
+  pending: "Review requested",
+  assigned: "In review",
+  approved: "Approved",
+  revoked: "Approval withdrawn",
+};
+
 export default function PrivatePolicyReviewPanel() {
   const ready = usePrivateWorkspaceReady();
   const [queue, setQueue] = useState<{ id: string; state: string }[]>([]);
@@ -25,7 +37,7 @@ export default function PrivatePolicyReviewPanel() {
   const [expiry, setExpiry] = useState("");
   const [matched, setMatched] = useState(false);
   const keys = useRef(new Map<string, string>());
-  const { run, busy, notice, notify } = useCaseTask(
+  const { run, busy, notice, notify, pendingAction } = useCaseTask(
     `private-review:${String(review?.id ?? "queue")}`
   );
 
@@ -33,7 +45,9 @@ export default function PrivatePolicyReviewPanel() {
     <section className="flex flex-col gap-4" aria-labelledby="private-evidence-reviews-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="private-evidence-reviews-heading">Private document evidence reviews</h2>
+          <h2 id="private-evidence-reviews-heading" className="font-display text-heading-h5 font-normal text-strongest">
+            Private document evidence reviews
+          </h2>
           <p className="text-body-sm text-placeholder">
             Requires independent qualified-policy-reviewer authorization and an assigned review. The existing graph-report advisor workflow remains separate.
           </p>
@@ -42,7 +56,8 @@ export default function PrivatePolicyReviewPanel() {
           variant="neutral-light"
           appearance="outline"
           size="md"
-          loading={busy}
+          className="min-h-11"
+          loading={pendingAction === "load-queue"}
           disabled={busy || !ready}
           onClick={() =>
             void run(async ({ signal, commit }) => {
@@ -55,10 +70,10 @@ export default function PrivatePolicyReviewPanel() {
                 return { id: identifier(item.id), state: text(item.state, 20) };
               });
               commit(() => setQueue(result));
-            })
+            }, "load-queue")
           }
         >
-          <RiRefreshLine />
+          <RefreshIcon size={15} />
           <ButtonLabel>Load private evidence queue</ButtonLabel>
         </Button>
       </div>
@@ -70,8 +85,8 @@ export default function PrivatePolicyReviewPanel() {
               key={item.id}
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-light bg-weakest px-4 py-3"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="font-numeric text-body-xs text-strongest">{item.id}</code>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <code className="break-all font-mono text-body-xs text-strongest">{item.id}</code>
                 <Badge
                   variant={
                     item.state === "approved"
@@ -84,13 +99,15 @@ export default function PrivatePolicyReviewPanel() {
                   size="sm"
                   shape="pill"
                 >
-                  {item.state}
+                  {REVIEW_LABELS[item.state] ?? "Review pending"}
                 </Badge>
               </div>
               <Button
                 variant="neutral-light"
                 appearance="outline"
-                size="sm"
+                size="md"
+                className="min-h-11"
+                loading={pendingAction === `claim:${item.id}`}
                 disabled={busy}
                 onClick={() =>
                   void run(async ({ signal, commit }) => {
@@ -99,10 +116,10 @@ export default function PrivatePolicyReviewPanel() {
                     );
                     commit(() => {
                       setReview(result);
-                      setRules(JSON.stringify(result.proposed_rules));
+                      setRules(JSON.stringify(result.product_kind === "life" ? result.proposed_life_rules : result.proposed_rules, null, 2));
                       setMatched(false);
                     });
-                  })
+                  }, `claim:${item.id}`)
                 }
               >
                 <ButtonLabel>Claim and inspect evidence</ButtonLabel>
@@ -113,14 +130,14 @@ export default function PrivatePolicyReviewPanel() {
       )}
 
       {review && (
-        <div className="flex flex-col gap-4 rounded-2xl border border-light bg-weakest p-5">
+        <div className="flex flex-col gap-4 rounded-2xl border border-[#c39445]/35 bg-weakest p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-heading-h5 font-semibold text-strongest">
+            <h3 className="font-display text-heading-h5 font-normal text-strongest">
               {String(review.name)} · revision {String(review.revision)}
             </h3>
             {typeof review.state === "string" && (
               <Badge variant="info" appearance="soft" size="sm" shape="pill">
-                {review.state}
+                {REVIEW_LABELS[review.state] ?? "Review pending"}
               </Badge>
             )}
           </div>
@@ -131,7 +148,7 @@ export default function PrivatePolicyReviewPanel() {
                 <span>Member-specific questions and missing details</span>
               </AccordionTrigger>
               <AccordionContent>
-                <pre className="whitespace-pre-wrap break-words font-numeric text-body-xs text-body">
+                <pre className="whitespace-pre-wrap break-words font-mono text-body-xs text-body">
                   {JSON.stringify(
                     { members: review.members, questions: review.questions },
                     null,
@@ -156,18 +173,19 @@ export default function PrivatePolicyReviewPanel() {
                       asChild
                       variant="neutral-light"
                       appearance="outline"
-                      size="sm"
+                      size="md"
+                      className="min-h-11"
                     >
                       <a
                         target="_blank"
                         rel="noopener noreferrer"
                         href={`/api/backend/customer-policy-reviews/${identifier(review.id)}/documents/${identifier(document.id)}/file#page=1`}
                       >
-                        <RiFileTextLine />
+                        <FileClauseIcon size={14} accent="sky" />
                         <ButtonLabel>
                           {text(document.filename, 120)} · {text(document.kind, 20)}
                         </ButtonLabel>
-                        <RiExternalLinkLine />
+                        <ExternalLinkIcon size={13} />
                       </a>
                     </Button>
                   );
@@ -181,8 +199,10 @@ export default function PrivatePolicyReviewPanel() {
           <FieldGroup>
             <Field size="md">
               <FieldLabel htmlFor="private-reviewed-rules">Source-checked rules JSON</FieldLabel>
-              <Input
+              <textarea
                 id="private-reviewed-rules"
+                rows={7}
+                className={`${styles.textarea} font-mono text-body-xs`}
                 disabled={busy}
                 value={rules}
                 onChange={(event) => setRules(event.target.value)}
@@ -232,11 +252,25 @@ export default function PrivatePolicyReviewPanel() {
                   variant={action === "approve" ? "primary" : "danger"}
                   appearance={action === "approve" ? "solid" : "outline"}
                   size="md"
+                  className="min-h-11"
+                  loading={pendingAction === `decide:${action}`}
                   disabled={busy || !reason.trim()}
                   onClick={() =>
                     void run(async ({ signal, commit }) => {
                       if (action === "approve" && !matched) {
                         throw new Error("Check document identity and applicability before approval.");
+                      }
+                      let parsedRules: Record<string, unknown> = {};
+                      if (action === "approve") {
+                        const parsedExpiry = Date.parse(expiry);
+                        if (!expiry.trim() || !Number.isFinite(parsedExpiry) || parsedExpiry <= Date.now()) {
+                          throw new Error("Choose a valid future approval expiry date and time.");
+                        }
+                        try {
+                          parsedRules = JSON.parse(rules) as Record<string, unknown>;
+                        } catch {
+                          throw new Error("Source-checked rules JSON must be valid JSON.");
+                        }
                       }
                       const body = {
                         revision: review.revision,
@@ -244,10 +278,7 @@ export default function PrivatePolicyReviewPanel() {
                         reason,
                         ...(action === "approve"
                           ? {
-                              rules: {
-                                ...JSON.parse(rules),
-                                document_match_confirmed: matched,
-                              },
+                              ...(review.product_kind === "life" ? { life_rules: parsedRules } : { rules: { ...parsedRules, document_match_confirmed: matched } }),
                               expires_at: new Date(expiry).toISOString(),
                             }
                           : {}),
@@ -266,10 +297,10 @@ export default function PrivatePolicyReviewPanel() {
                         setReview({ ...review, state: object(result).state });
                         notify(`Review decision recorded: ${String(object(result).state)}.`);
                       });
-                    })
+                    }, `decide:${action}`)
                   }
                 >
-                  <RiShieldCheckLine />
+                  <ShieldCheckIcon size={15} />
                   <ButtonLabel>
                     {action === "approve"
                       ? "Approve checked policy facts"

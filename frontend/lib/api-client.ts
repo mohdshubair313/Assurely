@@ -6,8 +6,46 @@ import { humanReviewCommand, humanReviewResponse, type HumanReviewRequest } from
 export type { HumanReviewRequest } from "./api-contracts";
 export type { Citation, Report, SourceReference, MessageResponse, ReportStatus, Review, ConsentScope, Scenario } from "./api-contracts";
 export class ApiError extends Error {
-  constructor(message: string, public status = 0, public retryAfter: number | null = null) { super(message); }
+  constructor(message: string, public status = 0, public retryAfter: number | null = null, public code: string | null = null) { super(message); }
 }
+const SAFE_BFF_ERROR_STATUSES = new Set([401, 403, 404, 409, 422, 429, 503]);
+const SAFE_BFF_ERROR_DETAILS = new Set([
+  "Sign in again to continue with this case.",
+  "Sign in again to continue this case.",
+  "Sign in again to access this case.",
+  "Allow current comparison-processing consent before continuing.",
+  "Allow optional account scenario sync before reading or saving.",
+  "Saved scenario not found.",
+  "Scenario history changed on another device. Refresh before saving.",
+  "This scenario request key was used for a different change.",
+  "Scenario history is full. Remove a scenario before adding another.",
+  "Check the fictional scenario details and try again.",
+  "Scenario mutation request is too large.",
+  "Account scenario storage is temporarily unavailable.",
+  "Your account cannot continue this case.",
+  "Your account cannot access this case.",
+  "This case could not be found.",
+  "Current report checkpoint is unavailable.",
+  "This case is already linked to a different account.",
+  "This isolated test case was already processed.",
+  "Durable recovery is unavailable in development mode.",
+  "Reviewed report release is disabled in development mode.",
+  "Report evidence cannot be staged yet. Refresh the case status.",
+  "Review and accept the current consent purpose before granting.",
+  "Check the question details and try again.",
+  "Check the comparison scenario details and try again.",
+  "Check the recovery request details and try again.",
+  "Check the release request details and try again.",
+  "Check the human review request and try again.",
+  "Check the advisor decision details and try again.",
+  "Check the case binding request and try again.",
+  "Case processing runtime is temporarily unavailable. Retry shortly.",
+  "Identity storage is unavailable.",
+  "Live voice is not configured. The mock prototype is disabled.",
+  "Advisor authorization is not configured on the service.",
+  "Human review is not configured on the service.",
+  "Service diagnostics are temporarily unavailable. Retry shortly.",
+]);
 export interface RequestOptions { signal?: AbortSignal; method?: "GET" | "POST" | "DELETE" }
 export async function api<T>(path: string, decode: Decoder<T>, body?: unknown, options: RequestOptions = {}): Promise<T> {
   const controller = new AbortController(), abort = () => controller.abort();
@@ -20,7 +58,21 @@ export async function api<T>(path: string, decode: Decoder<T>, body?: unknown, o
       signal: controller.signal, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) {
-      await response.body?.cancel();
+      let safeDetail: string | null = null;
+      let safeCode: string | null = null;
+      const isJson = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json";
+      if (isJson && SAFE_BFF_ERROR_STATUSES.has(response.status)) {
+        try {
+          const payload: unknown = await response.json();
+          if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+            const record = payload as Record<string, unknown>;
+            if (typeof record.detail === "string" && SAFE_BFF_ERROR_DETAILS.has(record.detail)) safeDetail = record.detail;
+            if (typeof record.code === "string" && /^[a-z0-9_]{1,64}$/.test(record.code)) safeCode = record.code;
+          }
+        } catch { /* Ignore malformed error bodies and fall back to status copy. */ }
+      } else {
+        await response.body?.cancel();
+      }
       const messages: Record<number, string> = {
         401: "Sign in again to continue with this case.", 403: "Your account cannot perform this action.",
         404: "This case or report could not be found.", 409: "The case or review changed, is still active, or remains held. Refresh its status before retrying.",
@@ -28,8 +80,8 @@ export async function api<T>(path: string, decode: Decoder<T>, body?: unknown, o
         429: "Too many requests. Wait before trying again.",
       };
       const retry = Number(response.headers.get("retry-after"));
-      throw new ApiError(messages[response.status] ?? "The service is unavailable. Refresh the case status before retrying.", response.status,
-        response.headers.has("retry-after") && Number.isFinite(retry) && retry >= 0 ? retry : null);
+      throw new ApiError(safeDetail ?? messages[response.status] ?? "The service is unavailable. Refresh the case status before retrying.", response.status,
+        response.headers.has("retry-after") && Number.isFinite(retry) && retry >= 0 ? retry : null, safeCode);
     }
     if (response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new ContractError();
     const data: unknown = await response.json();
@@ -124,7 +176,7 @@ export function deleteProfileMemory(options?: RequestOptions) {
 export function getConsents(options?: RequestOptions) {
   return api("me/consents", value => {
     const data = object(value);
-    const required = scopes.filter(scope => scope !== "voice_report_speech");
+    const required = scopes.filter(scope => scope !== "voice_report_speech" && scope !== "save_scenario_history");
     if (data.purpose_version !== consentVersion || !Array.isArray(data.purposes) || data.purposes.length < required.length || data.purposes.length > scopes.length) throw new ContractError();
     const purposes = data.purposes.map(value => {
       const row = object(value);

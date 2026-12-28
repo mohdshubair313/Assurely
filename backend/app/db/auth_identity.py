@@ -3,19 +3,37 @@
 No provider API call, email matching or user-supplied local UUID is involved.
 """
 
+import importlib.util
+import os
+import ssl
 import uuid
 from functools import lru_cache
-from typing import cast
+from pathlib import Path
+from typing import Any, cast
 
 from fastapi import HTTPException
-from sqlalchemy import create_engine, insert, select, text
+from sqlalchemy import create_engine, event, insert, select, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.db.connection_urls import checkpoint_conninfo
 from app.models.db.auth_identity import AuthEvent, AuthIdentity
 from app.models.db.user import User
+
+
+def _dev_ca_path(settings: Settings, database_url: str) -> Path | None:
+    if settings.environment != "development":
+        return None
+    if os.environ.get("PGSSLROOTCERT") or settings.database_ca_pem.get_secret_value():
+        return None
+    query = make_url(database_url).query
+    if query.get("ssl") != "verify-full" and query.get("sslmode") != "verify-full":
+        return None
+    if "sslrootcert" in query:
+        return None
+    ca_path = Path(__file__).resolve().parents[2] / ".private" / "aiven-ca.pem"
+    return ca_path if ca_path.is_file() else None
 
 
 @lru_cache(maxsize=2)
@@ -25,13 +43,54 @@ def _engine(url: str) -> Engine:
         from app.db.workers_session import workers_engine
 
         return workers_engine(url, ca_pem=settings.database_ca_pem.get_secret_value())
+    ca_path = _dev_ca_path(settings, url)
+    if (
+        settings.environment == "development"
+        and os.name != "posix"
+        and ca_path is not None
+        and importlib.util.find_spec("pg8000") is not None
+    ):
+        parsed = make_url(url)
+        query = dict(parsed.query)
+        for key in ("ssl", "sslmode", "sslrootcert", "sslcert", "sslkey"):
+            query.pop(key, None)
+        ssl_context = ssl.create_default_context(cafile=str(ca_path))
+        ssl_context.check_hostname = True
+        ssl_context.verify_mode = ssl.CERT_REQUIRED
+        engine = create_engine(
+            parsed.set(drivername="postgresql+pg8000", query=query),
+            pool_pre_ping=True,
+            pool_size=settings.identity_pool_size,
+            max_overflow=settings.identity_pool_overflow,
+            pool_timeout=5,
+            hide_parameters=True,
+            connect_args={"ssl_context": ssl_context, "timeout": 5},
+        )
+
+        @event.listens_for(engine, "connect")
+        def _set_timeouts(dbapi_connection: Any, _connection_record: Any) -> None:
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("SET statement_timeout = 5000")
+                cursor.execute("SET lock_timeout = 5000")
+            finally:
+                cursor.close()
+            if hasattr(dbapi_connection, "commit"):
+                dbapi_connection.commit()
+
+        return engine
     parsed = make_url(checkpoint_conninfo(url)).set(drivername="postgresql+psycopg")
+    connect_args: dict[str, Any] = {
+        "connect_timeout": 5,
+        "options": "-c statement_timeout=5000 -c lock_timeout=5000",
+    }
+    if ca_path is not None:
+        connect_args["sslrootcert"] = str(ca_path)
     return create_engine(parsed, pool_pre_ping=True,
                          pool_size=settings.identity_pool_size,
                          max_overflow=settings.identity_pool_overflow,
                          pool_timeout=5, hide_parameters=True,
-                         connect_args={"connect_timeout": 5,
-                                       "options": "-c statement_timeout=5000 -c lock_timeout=5000"})
+                         connect_args=connect_args)
 
 
 def resolve_identity(issuer: str, subject: str) -> uuid.UUID:

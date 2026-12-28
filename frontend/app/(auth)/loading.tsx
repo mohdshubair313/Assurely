@@ -1,3 +1,5 @@
+import { AuthPanelSkeleton } from "@/components/ui/Skeleton";
+
 export default function Loading() {
-  return <p role="status" aria-live="polite">Loading secure account access…</p>;
+  return <AuthPanelSkeleton label="Loading secure account access…" />;
 }

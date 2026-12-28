@@ -1,15 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
-  RiChat3Line,
   RiHistoryLine,
-  RiRefreshLine,
   RiSendPlane2Line,
   RiEqualizerLine,
-  RiSparklingLine,
-  RiVoiceprintLine,
 } from "@create-ui/assets/icons";
+import {
+  ChatIcon,
+  RefreshIcon,
+  SparkBeaconIcon,
+  VoiceWaveIcon,
+} from "@/components/brand/AssurelyIcons";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/createui/accordion";
 import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
@@ -26,12 +29,45 @@ import { missingPolicyInputs } from "@/lib/private-policy-inputs";
 import styles from "@/app/(product)/workspace/workspace.module.css";
 import PrivatePolicyInputs from "./PrivatePolicyInputs";
 import PrivatePolicyEvidence from "./PrivatePolicyEvidence";
+import PrivatePolicyLearning from "./PrivatePolicyLearning";
 
 const EXAMPLE_PROMPTS = [
   "When does my waiting period end?",
   "How much might I pay for this bill?",
   "Cross-check my CIS",
 ] as const;
+
+const LIFE_TOPIC_OPTIONS = [
+  { id: "benefits", name: "Benefits" },
+  { id: "exclusions", name: "Exclusions" },
+  { id: "declarations", name: "Declarations" },
+  { id: "grace", name: "Grace period" },
+  { id: "lapse", name: "Lapse conditions" },
+  { id: "revival", name: "Revival conditions" },
+] as const;
+
+const LIFE_PREMIUM_OPTIONS = [
+  { id: "unknown", name: "Not sure yet" },
+  { id: "paid", name: "Paid" },
+  { id: "unpaid", name: "Unpaid" },
+] as const;
+
+function todayInIST(): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+}
 
 export default function PrivatePolicyConversation({
   policy,
@@ -41,6 +77,12 @@ export default function PrivatePolicyConversation({
   policies: PrivatePolicy[];
 }) {
   const ready = usePrivateWorkspaceReady();
+  const life = policy.product_kind === "life";
+  const [lifeTopic, setLifeTopic] = useState("benefits");
+  const [premiumDue, setPremiumDue] = useState("");
+  const [firstUnpaid, setFirstUnpaid] = useState("");
+  const [premiumStatus, setPremiumStatus] = useState("unknown");
+  const reduceMotion = useReducedMotion();
   const [member, setMember] = useState(policy.members[0]?.id ?? "");
   const [question, setQuestion] = useState("");
   const [benefit, setBenefit] = useState("");
@@ -49,7 +91,7 @@ export default function PrivatePolicyConversation({
   const [answers, setAnswers] = useState<PrivateAnswer[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const keys = useRef(new Map<string, string>());
-  const { run, busy, notice } = useCaseTask(`private-conversation:${policy.id}:${member}`);
+  const { run, busy, notice, pendingAction } = useCaseTask(`private-conversation:${policy.id}:${member}`);
 
   const key = (scope: string) => {
     if (!keys.current.has(scope)) keys.current.set(scope, crypto.randomUUID());
@@ -62,22 +104,30 @@ export default function PrivatePolicyConversation({
       answer,
     ]);
 
-  const context = {
-    ...(benefit.trim() ? { benefit: benefit.trim() } : {}),
-    ...(condition.trim() ? { condition: condition.trim() } : {}),
-    ...(asOf ? { as_of: asOf } : {}),
-  };
+  const refreshAnswer = (answer: PrivateAnswer) =>
+    void run(async ({ signal, commit }) => {
+      const result = await refreshPrivateAnswer(
+        policy.id,
+        answer.turn_id,
+        signal
+      );
+      commit(() => save(result));
+    }, `refresh:${answer.turn_id}`);
+
+  const lifeContext = { topic: lifeTopic, member_id: member, as_of: asOf || todayInIST(), premium_status: premiumStatus, ...(premiumDue ? { premium_due: premiumDue } : {}), ...(firstUnpaid ? { first_unpaid_premium_due: firstUnpaid } : {}) };
+  const requestInputs = life ? { life_inputs: lifeContext } : { inputs: { ...(benefit.trim() ? { benefit: benefit.trim() } : {}), ...(condition.trim() ? { condition: condition.trim() } : {}), ...(asOf ? { as_of: asOf } : {}) } };
+
 
   return (
+    <>
+    {!life && member && ready && <PrivatePolicyLearning key={`${policy.id}:${policy.revision}:${member}`} policy={policy} member={member} answers={answers} onQuestion={setQuestion} />}
     <section
       aria-labelledby="private-conversation-heading"
-      className="rounded-2xl border border-light bg-weakest p-5 sm:p-6"
+      className={styles.subPanel}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Badge variant="primary" appearance="soft" size="sm" shape="pill">
-            Step 4
-          </Badge>
+        <div className="flex items-center gap-2.5">
+          <span className={`${styles.verifiedChip} shrink-0 whitespace-nowrap`}>Step 4</span>
           <h3
             id="private-conversation-heading"
             className="text-heading-h6 font-semibold text-strongest"
@@ -85,7 +135,7 @@ export default function PrivatePolicyConversation({
             Ask about this policy
           </h3>
         </div>
-        <span className="text-body-xs text-placeholder">
+        <span className={styles.sourceChip}>
           Answers cite exact pages and dates
         </span>
       </div>
@@ -130,9 +180,9 @@ export default function PrivatePolicyConversation({
                 policy.id,
                 member,
                 {
-                  request_key: key(`ask:${member}:${question}:${JSON.stringify(context)}`),
-                  question,
-                  inputs: context,
+                  request_key: key(`ask:${member}:${question.trim()}:${JSON.stringify(requestInputs)}`),
+                  question: question.trim(),
+                  ...requestInputs,
                 },
                 signal
               );
@@ -140,10 +190,60 @@ export default function PrivatePolicyConversation({
                 save(result);
                 setQuestion("");
               });
-            });
+            }, "ask");
           }}
         >
           <FieldGroup>
+            {life && <>
+              <Field size="md">
+                <FieldLabel>Life policy topic</FieldLabel>
+                <Select
+                  aria-label="Life policy topic"
+                  selectedKey={lifeTopic}
+                  onSelectionChange={(value) => setLifeTopic(String(value ?? "benefits"))}
+                  isDisabled={busy}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {LIFE_TOPIC_OPTIONS.map((option) => (
+                        <SelectItem key={option.id} id={option.id}>
+                          {option.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field><FieldLabel htmlFor="life-as-of">Date to check</FieldLabel><Input id="life-as-of" type="date" disabled={busy} value={asOf} onChange={e => setAsOf(e.target.value)} /></Field>
+              <Field><FieldLabel htmlFor="life-premium-due">Premium due date (if relevant)</FieldLabel><Input id="life-premium-due" type="date" disabled={busy} value={premiumDue} onChange={e => setPremiumDue(e.target.value)} /></Field>
+              <Field><FieldLabel htmlFor="life-first-unpaid">First unpaid premium due date (if relevant)</FieldLabel><Input id="life-first-unpaid" type="date" disabled={busy} value={firstUnpaid} onChange={e => setFirstUnpaid(e.target.value)} /></Field>
+              <Field size="md">
+                <FieldLabel>Premium payment status</FieldLabel>
+                <Select
+                  aria-label="Premium payment status"
+                  selectedKey={premiumStatus}
+                  onSelectionChange={(value) => setPremiumStatus(String(value ?? "unknown"))}
+                  isDisabled={busy}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {LIFE_PREMIUM_OPTIONS.map((option) => (
+                        <SelectItem key={option.id} id={option.id}>
+                          {option.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <p className="text-sm">Payment alone does not confirm revival. Insurer confirmation needs independent review. If more details are requested, update these fields and send your question again.</p>
+            </>}
             <Field size="md">
               <FieldLabel htmlFor="private-question">Your policy question</FieldLabel>
               <Input
@@ -160,24 +260,25 @@ export default function PrivatePolicyConversation({
             </Field>
 
             <div className="flex flex-wrap items-center gap-2" aria-label="Example policy questions">
-              {EXAMPLE_PROMPTS.map((example) => (
+              {(life ? ["Explain my life policy benefits", "Explain the revival conditions", "Explain the exclusions"] : EXAMPLE_PROMPTS).map((example) => (
                 <Chip
                   key={example}
                   variant="neutral"
                   appearance="outline"
                   size="md"
                   shape="pill"
+                  className="h-auto min-h-11 min-w-0 max-w-full whitespace-normal break-words py-2 text-left [&_[data-slot=chip-action]]:min-w-0 [&_[data-slot=chip-action]]:max-w-full [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:break-words"
                   selected={question === example}
                   disabled={busy}
-                  onClick={() => setQuestion(example)}
+                  onClick={() => { setQuestion(example); if (life) setLifeTopic(example.includes("revival") ? "revival" : example.includes("exclusions") ? "exclusions" : "benefits"); }}
                 >
-                  <RiSparklingLine aria-hidden="true" />
+                  <SparkBeaconIcon size={13} accent="gold" aria-hidden="true" />
                   {example}
                 </Chip>
               ))}
             </div>
 
-            <Accordion type="single" collapsible appearance="outline-rounded">
+            {!life && <Accordion type="single" collapsible appearance="outline-rounded">
               <AccordionItem value="specific-context">
                 <AccordionTrigger icon={<RiEqualizerLine />}>
                   <span>Specific benefit, condition or calculation date (optional)</span>
@@ -219,7 +320,7 @@ export default function PrivatePolicyConversation({
                   </FieldGroup>
                 </AccordionContent>
               </AccordionItem>
-            </Accordion>
+            </Accordion>}
 
             <div className={styles.actions}>
               <Button
@@ -227,8 +328,9 @@ export default function PrivatePolicyConversation({
                 variant="primary"
                 appearance="solid"
                 size="md"
-                loading={busy}
-                disabled={!member || !ready}
+                className="min-h-11"
+                loading={pendingAction === "ask"}
+                disabled={busy || !member || !ready || !question.trim()}
               >
                 <RiSendPlane2Line />
                 <ButtonLabel>Ask about selected policy</ButtonLabel>
@@ -237,7 +339,9 @@ export default function PrivatePolicyConversation({
                 type="button"
                 variant="neutral-light"
                 appearance="outline"
-                size="sm"
+                size="md"
+                className="min-h-11"
+                loading={pendingAction === "load"}
                 disabled={busy || !ready}
                 onClick={() =>
                   void run(async ({ signal, commit }) => {
@@ -251,7 +355,7 @@ export default function PrivatePolicyConversation({
                       .map((value) => privateAnswer(value, policy.id))
                       .filter((answer) => answer.member_id === member);
                     commit(() => setAnswers(result));
-                  })
+                  }, "load")
                 }
               >
                 <RiHistoryLine />
@@ -261,7 +365,7 @@ export default function PrivatePolicyConversation({
 
             <Accordion type="single" collapsible appearance="ghost-underline">
               <AccordionItem value="developer-preview">
-                <AccordionTrigger icon={<RiVoiceprintLine />}>
+                <AccordionTrigger icon={<VoiceWaveIcon size={15} accent="sky" />}>
                   <span>Developer preview</span>
                 </AccordionTrigger>
                 <AccordionContent>
@@ -274,7 +378,9 @@ export default function PrivatePolicyConversation({
                         type="button"
                         variant="neutral-light"
                         appearance="outline"
-                        size="sm"
+                        size="md"
+                        className="min-h-11"
+                        loading={pendingAction === "simulate"}
                         disabled={busy || !member || !question.trim()}
                         onClick={() =>
                           void run(async ({ signal, commit }) => {
@@ -283,19 +389,19 @@ export default function PrivatePolicyConversation({
                               member,
                               {
                                 request_key: key(
-                                  `simulation:${member}:${question}:${JSON.stringify(context)}`
+                                  `simulation:${member}:${question.trim()}:${JSON.stringify(requestInputs)}`
                                 ),
-                                question,
-                                inputs: context,
+                                question: question.trim(),
+                                ...requestInputs,
                               },
                               signal,
                               true
                             );
                             commit(() => save(result));
-                          })
+                          }, "simulate")
                         }
                       >
-                        <RiVoiceprintLine />
+                        <VoiceWaveIcon size={15} />
                         <ButtonLabel>Preview a simulated response</ButtonLabel>
                       </Button>
                     </div>
@@ -313,15 +419,26 @@ export default function PrivatePolicyConversation({
         aria-live="polite"
         className="mt-5 flex flex-col gap-4"
       >
+        {answers.length === 0 && (
+          <div className={styles.emptyState}>
+            <ChatIcon size={17} accent="sky" aria-hidden="true" />
+            <span>
+              No questions asked yet for this member. Pick a prompt above or write your own question.
+            </span>
+          </div>
+        )}
         {answers.map((answer) => (
-          <article
+          <motion.article
             key={answer.turn_id}
-            className="flex flex-col gap-3 rounded-xl border border-light bg-static p-4 shadow-neutral-2xs"
+            initial={reduceMotion ? false : { opacity: 0, transform: "translateY(8px)" }}
+            animate={{ opacity: 1, transform: "translateY(0px)" }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+            className="flex flex-col gap-3 rounded-2xl border border-[var(--ws-line-strong)] border-l-[3px] border-l-[#c39445] bg-[var(--ws-surface)] p-5 shadow-neutral-2xs"
             data-testid="private-answer"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-body-xs text-placeholder">
-                <RiChat3Line className="size-4 text-primary-base" aria-hidden="true" />
+                <ChatIcon size={15} accent="sky" aria-hidden="true" />
                 <span>
                   Member:{" "}
                   {policy.members.find((item) => item.id === answer.member_id)?.name ??
@@ -343,15 +460,20 @@ export default function PrivatePolicyConversation({
               </p>
             )}
 
-            <PrivatePolicyEvidence key={answer.display_until} answer={answer} />
+            <PrivatePolicyEvidence
+              key={answer.display_until}
+              answer={answer}
+              refreshing={pendingAction === `refresh:${answer.turn_id}`}
+              onRefresh={() => refreshAnswer(answer)}
+            />
 
             {answer.review_reference && (
               <p className="text-body-xs text-placeholder">
-                Review reference: <span className="font-numeric">{answer.review_reference}</span>. No advisor connection or approval is implied.
+                Review reference: <span className="font-mono">{answer.review_reference}</span>. No advisor connection or approval is implied.
               </p>
             )}
 
-            {answer.missing_inputs.some((input) => input.kind !== "documents") && (
+            {!life && answer.missing_inputs.some((input) => input.kind !== "documents") && (
               <PrivatePolicyInputs
                 answer={answer}
                 policy={policy}
@@ -364,12 +486,14 @@ export default function PrivatePolicyConversation({
             )}
 
             <div className={styles.actions}>
-              {answer.missing_inputs.some((input) => input.kind !== "documents") && (
+              {!life && answer.missing_inputs.some((input) => input.kind !== "documents") && (
                 <Button
                   type="button"
                   variant="primary"
                   appearance="solid"
                   size="md"
+                  className="min-h-11"
+                  loading={pendingAction === `continue:${answer.turn_id}`}
                   disabled={busy}
                   onClick={() =>
                     void run(async ({ signal, commit }) => {
@@ -388,7 +512,7 @@ export default function PrivatePolicyConversation({
                         signal
                       );
                       commit(() => save(result));
-                    })
+                    }, `continue:${answer.turn_id}`)
                   }
                 >
                   <ButtonLabel>Continue this question</ButtonLabel>
@@ -398,24 +522,17 @@ export default function PrivatePolicyConversation({
                 type="button"
                 variant="neutral-light"
                 appearance="outline"
-                size="sm"
+                size="md"
+                className="min-h-11"
+                loading={pendingAction === `refresh:${answer.turn_id}`}
                 disabled={busy}
-                onClick={() =>
-                  void run(async ({ signal, commit }) => {
-                    const result = await refreshPrivateAnswer(
-                      policy.id,
-                      answer.turn_id,
-                      signal
-                    );
-                    commit(() => save(result));
-                  })
-                }
+                onClick={() => refreshAnswer(answer)}
               >
-                <RiRefreshLine />
+                <RefreshIcon size={14} />
                 <ButtonLabel>Refresh this answer</ButtonLabel>
               </Button>
             </div>
-          </article>
+          </motion.article>
         ))}
       </div>
 
@@ -435,5 +552,6 @@ export default function PrivatePolicyConversation({
         </div>
       )}
     </section>
+    </>
   );
 }

@@ -10,27 +10,30 @@
  *
  * Token mapping (Tailwind utility → CSS variable → design.md source):
  *
- *  bg-canvas        → --canvas         → §4 #F8F5ED / #0E1C24
- *  bg-surface       → --surface        → §4 #FFFDF8 / #142733
- *  bg-surface-raised→ --surface-raised → §4 #FFFFFF / #19313E
- *  text-ink         → --ink            → §4 #14242F / #EEF7F8
- *  text-ink-muted   → --ink-muted      → §4 #5C6A70 / #AABCC1
- *  bg-sky / text-sky→ --sky            → §4 #5BA9D8 / #78C4EF
- *  bg-sky-strong    → --sky-strong     → §4 #187CB8 / #9AD8F5
- *  bg-harbor        → --harbor         → PRD #2C5F73 / #4A8FA8
- *  bg-teal          → --teal           → §4 #187B78 / #70D2C9
- *  bg-moss          → --moss           → PRD #3F6B4A / #6DAF7B
- *  bg-sand          → --sand           → §4 #F0DFC0 / #3D3528
- *  bg-amber         → --amber          → §4 #B96A18 / #FFC36E
- *  bg-clay          → --clay           → PRD #A44A2F / #D4785E
- *  bg-coral         → --coral          → §4 #BC5D54 / #FF9C91
- *  border-line      → --line           → §4 #DCE4E1 / #2B4653
- *  bg-register-sky  → --register-sky   → PRD #EAF1F6 (marketing bg)
- *  bg-register-paper→ --register-paper → PRD #F8F3E9 (product bg)
+ *  bg-canvas        → --canvas         → #FAF6EC / #081528 (editorial cream / midnight navy)
+ *  bg-surface       → --surface        → #FFFCF5 / #0E2039
+ *  bg-surface-raised→ --surface-raised → #FFFFFF / #142B4A
+ *  text-ink         → --ink            → #122E5A / #EDF3FB (celestial navy / moonlight)
+ *  text-ink-muted   → --ink-muted      → #4E617D / #A9BBD4
+ *  bg-harbor        → --harbor         → #173E74 / #7AB8E8 (primary navy / sky dark)
+ *  bg-harbor-strong → --harbor-strong  → #0E2A54 / #A6D1F2
+ *  bg-sky / text-sky→ --sky            → #4A94CC / #7AC0F0 (luminous sky blue)
+ *  bg-sky-strong    → --sky-strong     → #1B6CA8 / #A5D6F7
+ *  bg-gold          → --gold           → #B98A3A / #DFB86C (warm brand gold)
+ *  bg-gold-strong   → --gold-strong    → #875F1D / #F0D399
+ *  bg-gold-bright   → --gold-bright    → #DFB86C / #F0D399
+ *  bg-teal          → --teal           → #1D6E7A / #6CC8D1
+ *  bg-moss          → --moss           → #356847 / #6FBC86
+ *  bg-sand          → --sand           → #EFE0BF / #3A3224
+ *  bg-amber         → --amber          → #A86416 / #F4C46B (Tier 1 attention)
+ *  bg-clay          → --clay           → #A34430 / #E3846C (Tier 2 critical risk)
+ *  border-line      → --line           → #D4DCE8 / #243D60
+ *  bg-register-sky  → --register-sky   → #EAF1FA / #071426
+ *  bg-register-paper→ --register-paper → #FBF7EE / #0B1B33
  *
- *  font-display     → DM Serif Display → §4 (display/hero)
- *  font-body        → Manrope          → §4 (UI/body)
- *  font-mono        → IBM Plex Mono    → §4 (evidence/data)
+ *  font-display     → DM Serif Display → display / hero headings
+ *  font-body        → IBM Plex Sans    → UI / body copy
+ *  font-mono        → IBM Plex Mono    → evidence / UIN / hashes / dates
  *
  *  rounded-input    → 14px             → §4
  *  rounded-card     → 20px             → §4

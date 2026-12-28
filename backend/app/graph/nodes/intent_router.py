@@ -90,6 +90,8 @@ async def intent_router_node(state: SessionState) -> dict[str, Any]:
     Classifies user intent into 'health', 'life', or 'unclear'
     and updates state.
     """
+    if state.get("life_policy_request") is not None:
+        return {"intent": "life"}
     messages = list(state.get("messages", []))
     session_id = state.get("session_id", "default_session")
 
@@ -123,13 +125,5 @@ async def intent_router_node(state: SessionState) -> dict[str, Any]:
             "(financial protection for family)?"
         )
         updates["messages"] = messages + [{"role": "assistant", "content": clarification}]
-    elif intent == "life":
-        # Phase 1 scope disclosure
-        disclosure = (
-            "We currently specialize in health insurance advisory in Phase 1. "
-            "Life insurance coverage sizing and plan comparisons will be available in Phase 5."
-        )
-        updates["messages"] = messages + [{"role": "assistant", "content": disclosure}]
-
     logger.info("Intent routed for session %s: %s", session_id, intent)
     return updates

@@ -41,11 +41,23 @@
 .copy {
   grid-area: 1 / 1;
   opacity: 0;
+  visibility: hidden;
   transform: translateY(10px);
   pointer-events: none;
-  transition: opacity 300ms ease-out, transform 500ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  transition:
+    opacity 180ms ease-out 0ms,
+    transform 240ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) 0ms,
+    visibility 0ms linear 180ms;
 }
-.copy[data-active="true"] { opacity: 1; transform: translateY(0); transition-duration: 500ms, 600ms; }
+.copy[data-active="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition:
+    opacity 360ms ease-out 180ms,
+    transform 460ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) 180ms,
+    visibility 0ms linear 180ms;
+}
 .eyebrow {
   display: flex;
   align-items: center;

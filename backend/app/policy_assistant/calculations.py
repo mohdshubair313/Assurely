@@ -176,6 +176,13 @@ def rounded(value: Decimal) -> int:
     return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def round_half_up_fraction(numerator: int, denominator: int) -> int:
+    """Round a nonnegative rational amount to the nearest paise without precision loss."""
+    if numerator < 0 or denominator <= 0:
+        raise ValueError("Expected a nonnegative amount and positive denominator")
+    return (2 * numerator + denominator) // (2 * denominator)
+
+
 def refs_for(*groups: Any) -> list[dict[str, Any]]:
     return [ref.model_dump(mode="json") for group in groups if group for ref in group.references]
 
@@ -329,7 +336,7 @@ def expense(rules: ReviewedRules, member: Any, inputs: AnswerInputs) -> Evaluati
         )
     if len({line.category for line in inputs.bill}) != len(inputs.bill):
         return hold("Combine duplicate bill categories before calculating this bill.")
-    ratio = Decimal(1)
+    ratio_numerator, ratio_denominator = 1, 1
     if rule.room_cap_per_day_paise is not None:
         if inputs.room_days is None or inputs.room_rate_paise is None:
             return need(
@@ -340,7 +347,9 @@ def expense(rules: ReviewedRules, member: Any, inputs: AnswerInputs) -> Evaluati
             return hold(
                 "The room bill must match the supplied days multiplied by the actual daily rate."
             )
-        ratio = min(Decimal(1), Decimal(rule.room_cap_per_day_paise) / inputs.room_rate_paise)
+        ratio_numerator = min(rule.room_cap_per_day_paise, inputs.room_rate_paise)
+        ratio_denominator = inputs.room_rate_paise
+    ratio = Decimal(ratio_numerator) / ratio_denominator
     steps: list[dict[str, Any]] = []
     eligible = 0
     bill_total = sum(line.amount_paise for line in inputs.bill)
@@ -349,14 +358,16 @@ def expense(rules: ReviewedRules, member: Any, inputs: AnswerInputs) -> Evaluati
         if line.category == "room" and rule.room_cap_per_day_paise is not None:
             allowed = min(allowed, rule.room_cap_per_day_paise * (inputs.room_days or 0))
         elif line.category in rule.proportionate_categories:
-            allowed = rounded(Decimal(allowed) * ratio)
+            allowed = round_half_up_fraction(allowed * ratio_numerator, ratio_denominator)
         eligible += allowed
         steps.append(
             {
                 "label": f"{line.category}: eligible amount (paise)",
                 "expression": "reviewed eligibility, then room cap or specified "
                 "proportionate ratio; half-up per line",
-                "inputs": {"bill_paise": line.amount_paise, "room_ratio": str(ratio)},
+                "inputs": {"bill_paise": line.amount_paise, "room_ratio": str(ratio),
+                           "room_ratio_numerator": ratio_numerator,
+                           "room_ratio_denominator": ratio_denominator},
                 "result": allowed,
             }
         )

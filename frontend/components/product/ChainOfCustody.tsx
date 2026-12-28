@@ -1,3 +1,5 @@
+import { ClockIcon, ShieldCheckIcon } from "@/components/brand/AssurelyIcons";
+
 /**
  * ChainOfCustody — deterministic provenance trail.
  *
@@ -66,48 +68,50 @@ export default function ChainOfCustody({
   steps = STUB_STEPS,
 }: ChainOfCustodyProps) {
   return (
-    <div className="bg-surface rounded-card border border-line p-6 max-w-md shadow-card">
+    <div className="max-w-md overflow-hidden rounded-card border border-line bg-surface shadow-card">
       {/* Header */}
-      <div className="flex items-center justify-between mb-5 pb-3 border-b border-line">
-        <h3 className="text-sm font-mono font-semibold uppercase tracking-wider text-harbor">
-          Deterministic Chain of Custody
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#fff0cf]/16 bg-gradient-to-r from-[#092f72] to-[#123d7a] px-6 py-3.5 text-[#fff0cf]">
+        <h3 className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[#fff0cf]">
+          <ShieldCheckIcon size={15} accent="gold" aria-hidden="true" />
+          <span>Deterministic Chain of Custody</span>
         </h3>
-        <span className="text-xs font-mono text-ink-muted bg-surface-raised px-2 py-0.5 rounded border border-line">
+        <span className="rounded-full border border-[#fff0cf]/25 bg-[#fff0cf]/10 px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[#ecd3a3]">
           {reportId}
         </span>
       </div>
 
       {/* Timeline */}
-      <div className="relative">
+      <div className="relative p-6">
         {/* Vertical verification line */}
         <div
-          className="absolute left-3 top-2 bottom-2 w-0.5 bg-moss/60"
+          className="absolute bottom-8 left-[2.2rem] top-8 w-0.5 bg-gradient-to-b from-[#5ba9d8] via-[#c39445] to-moss/70"
           aria-hidden="true"
         />
 
         <ol className="space-y-5">
           {steps.map((step, index) => (
-            <li key={index} className="relative pl-8">
+            <li key={index} className="relative pl-9">
               {/* Dot */}
               <div
                 className={[
-                  "absolute left-1.5 top-1.5 w-3 h-3 rounded-full border-2 transition-theme",
+                  "absolute left-1 top-1.5 h-3 w-3 rounded-full border-2",
                   index === steps.length - 1
-                    ? "bg-moss border-moss ring-4 ring-moss-subtle"
-                    : "bg-surface border-moss",
+                    ? "border-[#c39445] bg-[#c39445] ring-4 ring-[#e7c47e]/25"
+                    : "border-[#5ba9d8] bg-surface",
                 ].join(" ")}
                 aria-hidden="true"
               />
 
               {/* Content */}
               <div className="space-y-1">
-                <p className="text-sm font-body font-semibold text-ink">
+                <p className="font-body text-sm font-semibold text-ink">
                   {step.action}
                 </p>
-                <p className="text-xs font-mono text-ink-muted">{step.entity}</p>
+                <p className="font-mono text-xs text-ink-muted">{step.entity}</p>
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-xs font-mono text-ink-muted">
+                  <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-ink-muted">
+                    <ClockIcon size={11} aria-hidden="true" />
                     {new Date(step.timestamp).toLocaleTimeString("en-IN", {
                       hour: "2-digit",
                       minute: "2-digit",
@@ -115,7 +119,7 @@ export default function ChainOfCustody({
                     })}
                   </span>
                   {step.version && (
-                    <span className="text-xs font-mono text-moss bg-moss-subtle px-1.5 py-0.2 rounded">
+                    <span className="rounded-full border border-[#5ba9d8]/25 bg-sky-subtle px-2 py-0.5 font-mono text-[11px] text-harbor">
                       {step.version}
                     </span>
                   )}
@@ -124,7 +128,7 @@ export default function ChainOfCustody({
                 {/* Monospace SHA-256 hash stamp */}
                 {step.hash && (
                   <p
-                    className="text-[10px] font-mono text-ink-muted bg-surface-raised px-2 py-0.5 rounded inline-block mt-1 border border-line"
+                    className="mt-1 inline-block rounded border border-line bg-surface-raised px-2 py-0.5 font-mono text-[10px] tabular-nums text-ink-muted"
                     title={`SHA-256: ${step.hash}`}
                   >
                     SHA-256: {truncateHash(step.hash)}

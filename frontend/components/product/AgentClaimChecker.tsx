@@ -1,5 +1,6 @@
 import Card from "@/components/ui/Card";
 import StatusPill from "@/components/ui/StatusPill";
+import { AlertIcon, ClockIcon, ScaleIcon, ShieldCheckIcon } from "@/components/brand/AssurelyIcons";
 
 /**
  * AgentClaimChecker — "What did they tell you?" verbal promise checker.
@@ -35,34 +36,35 @@ export default function AgentClaimChecker(props: AgentClaimCheckerProps) {
   const statusVariant = irdaiFinding.matches ? "verified" : "conflicting";
 
   return (
-    <Card variant="raised" className="overflow-hidden max-w-lg shadow-card">
+    <Card variant="raised" className="max-w-lg overflow-hidden border-line shadow-card">
       {/* Header */}
-      <div className="bg-harbor-subtle px-6 py-3 border-b border-line flex items-center justify-between">
-        <h3 className="text-sm font-mono font-semibold uppercase tracking-wider text-harbor">
-          What did they tell you?
+      <div className="flex items-center justify-between border-b border-[#fff0cf]/16 bg-gradient-to-r from-[#092f72] to-[#123d7a] px-6 py-3.5 text-[#fff0cf]">
+        <h3 className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[#fff0cf]">
+          <ShieldCheckIcon size={15} accent="gold" aria-hidden="true" />
+          <span>What did they tell you?</span>
         </h3>
-        <span className="text-xs font-mono text-ink-muted">
+        <span className="font-mono text-[11px] text-[#d9e3ef]">
           Verbal Promise Checker
         </span>
       </div>
 
-      <div className="p-6 space-y-5">
+      <div className="space-y-5 p-6">
         {/* Verbal claim quote box */}
-        <div className="bg-sand-subtle border border-sand/60 rounded-card p-4">
-          <p className="text-xs font-mono text-ink-muted uppercase tracking-wider mb-2 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-sand" />
+        <div className="rounded-xl border border-[#c39445]/30 bg-sand-subtle p-4">
+          <p className="mb-2 flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-ink-muted">
+            <span className="h-2 w-2 rounded-full bg-[#c39445]" aria-hidden="true" />
             Agent&apos;s Verbal Representation
           </p>
-          <blockquote className="text-sm text-ink italic leading-relaxed font-body">
+          <blockquote className="font-body text-sm italic leading-relaxed text-ink">
             &ldquo;{verbalClaim}&rdquo;
           </blockquote>
         </div>
 
         {/* IRDAI finding */}
         <div className="space-y-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <StatusPill status={statusVariant} />
-            <span className="text-xs font-body text-ink-muted">
+            <span className="font-body text-xs text-ink-muted">
               {irdaiFinding.matches
                 ? "Verbal claim matches sworn IRDAI filing"
                 : "Discrepancy found against policy filing"}
@@ -71,10 +73,10 @@ export default function AgentClaimChecker(props: AgentClaimCheckerProps) {
 
           {/* Actual policy clause */}
           <div>
-            <p className="text-xs font-mono text-harbor font-semibold uppercase tracking-wider mb-1.5">
+            <p className="mb-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-harbor">
               Sworn IRDAI Policy Wording
             </p>
-            <blockquote className="border-l-2 border-harbor/50 pl-3 text-sm font-mono text-ink-muted italic bg-surface-raised py-1 rounded-r">
+            <blockquote className="rounded-r border-l-2 border-[#5ba9d8] bg-surface-raised py-1.5 pl-3 font-mono text-sm italic text-ink-muted">
               &ldquo;{irdaiFinding.clause_wording}&rdquo;
             </blockquote>
           </div>
@@ -82,29 +84,17 @@ export default function AgentClaimChecker(props: AgentClaimCheckerProps) {
           {/* Discrepancies flagged in Clay */}
           {irdaiFinding.discrepancies.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-xs font-mono text-clay font-semibold uppercase tracking-wider">
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-clay">
                 Discrepancies Identified
               </p>
               <ul className="space-y-1.5">
                 {irdaiFinding.discrepancies.map((d, i) => (
                   <li
                     key={i}
-                    className="flex items-start gap-2 text-sm text-ink bg-clay-subtle/50 p-2.5 rounded border border-clay/20"
+                    className="flex items-start gap-2 rounded-lg border border-clay/20 bg-clay-subtle/50 p-2.5 text-sm text-ink"
                   >
-                    <svg
-                      className="w-4 h-4 text-clay mt-0.5 flex-shrink-0"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={2}
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"
-                      />
-                    </svg>
-                    <span className="text-xs font-body leading-relaxed">{d}</span>
+                    <AlertIcon size={15} className="mt-0.5 shrink-0 text-clay" aria-hidden="true" />
+                    <span className="font-body text-xs leading-relaxed">{d}</span>
                   </li>
                 ))}
               </ul>
@@ -113,13 +103,17 @@ export default function AgentClaimChecker(props: AgentClaimCheckerProps) {
 
           {/* Case citations */}
           {irdaiFinding.case_citations && irdaiFinding.case_citations.length > 0 && (
-            <div className="pt-3 border-t border-line">
-              <p className="text-xs font-mono text-ink-muted uppercase tracking-wider mb-1.5">
+            <div className="border-t border-line pt-3">
+              <p className="mb-1.5 font-mono text-xs uppercase tracking-wider text-ink-muted">
                 Supreme Court Precedent
               </p>
               {irdaiFinding.case_citations.map((c, i) => (
-                <p key={i} className="text-xs font-mono text-harbor bg-harbor-subtle/60 p-2 rounded">
-                  ⚖️ {c}
+                <p
+                  key={i}
+                  className="flex items-center gap-2 rounded-lg bg-sky-subtle/70 p-2.5 font-mono text-xs text-harbor"
+                >
+                  <ScaleIcon size={14} accent="navy" className="shrink-0" aria-hidden="true" />
+                  <span>{c}</span>
                 </p>
               ))}
             </div>
@@ -127,12 +121,15 @@ export default function AgentClaimChecker(props: AgentClaimCheckerProps) {
         </div>
 
         {/* Source footer */}
-        <div className="pt-3 border-t border-line flex items-center justify-between flex-wrap gap-2 text-xs font-mono text-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 font-mono text-xs text-ink-muted">
           <p>
-            <span className="text-harbor font-semibold uppercase tracking-wider">Source:</span>{" "}
+            <span className="font-semibold uppercase tracking-wider text-harbor">Source:</span>{" "}
             {irdaiFinding.source}
           </p>
-          <p>Verified: {lastVerified}</p>
+          <p className="inline-flex items-center gap-1 rounded-full border border-[#c39445]/30 bg-sand-subtle px-2.5 py-0.5 text-[11px]">
+            <ClockIcon size={12} accent="gold" aria-hidden="true" />
+            <span>Last verified: {lastVerified}</span>
+          </p>
         </div>
       </div>
     </Card>

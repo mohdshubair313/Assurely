@@ -143,7 +143,7 @@ async def test_named_nonwaiting_request_scopes_general_profile_query() -> None:
     ) as retrieve:
         await health_domain_agent_node(state)
     retrieve.assert_called_once_with(
-        query="hospitalization room rent single private room restoration recharge",
+        query=question,
         top_k=2,
         scope_query=question,
     )

@@ -30,6 +30,9 @@ const routes: [string, RegExp][] = [
   ["POST", new RegExp(`^voice/sessions/${uuid}/(?:end|turn)$`)],
   ["POST", /^message$/],
   ["POST", /^consent$/],
+  ["GET", /^scenario-history$/],
+  ["DELETE", /^scenario-history$/],
+  ["POST", /^scenario-history\/mutations$/],
   ["DELETE", /^profile-memory$/],
   ["GET", new RegExp(`^session/${uuid}$`)],
   ["GET", new RegExp(`^sessions/${uuid}/report-status$`)],
@@ -40,12 +43,93 @@ const routes: [string, RegExp][] = [
   ["GET", new RegExp(`^advisor-reviews/${digestPattern}$`)],
   ["POST", new RegExp(`^advisor-reviews/${digestPattern}/decisions$`)],
 ];
+const SAFE_UPSTREAM_ERRORS: Record<string, { code: string; detail: string; statuses: number[] }> = {
+  "A verified bearer token is required.": { code: "auth_required", detail: "Sign in again to continue with this case.", statuses: [401] },
+  "An authenticated session cannot be continued anonymously.": { code: "auth_required", detail: "Sign in again to continue this case.", statuses: [401] },
+  "A verified bearer token is required to access this session.": { code: "auth_required", detail: "Sign in again to access this case.", statuses: [401] },
+  "Current comparison-processing consent is required.": { code: "consent_required", detail: "Allow current comparison-processing consent before continuing.", statuses: [403] },
+  "Scenario history storage consent is required.": { code: "scenario_consent_required", detail: "Allow optional account scenario sync before reading or saving.", statuses: [403] },
+  "Saved scenario not found.": { code: "scenario_not_found", detail: "Saved scenario not found.", statuses: [404] },
+  "Scenario history changed on another device. Refresh before saving.": { code: "scenario_revision_conflict", detail: "Scenario history changed on another device. Refresh before saving.", statuses: [409] },
+  "This scenario request key was used for a different change.": { code: "scenario_request_conflict", detail: "This scenario request key was used for a different change.", statuses: [409] },
+  "Scenario history is full. Remove a scenario before adding another.": { code: "scenario_history_full", detail: "Scenario history is full. Remove a scenario before adding another.", statuses: [409] },
+  "Check the fictional scenario details.": { code: "invalid_scenario_history", detail: "Check the fictional scenario details and try again.", statuses: [422] },
+  "Scenario mutation request is too large.": { code: "scenario_payload_too_large", detail: "Scenario mutation request is too large.", statuses: [413] },
+  "Scenario history storage is unavailable.": { code: "scenario_storage_unavailable", detail: "Account scenario storage is temporarily unavailable.", statuses: [503] },
+  "You do not have permission to continue this session.": { code: "session_forbidden", detail: "Your account cannot continue this case.", statuses: [403] },
+  "You do not have permission to access this session.": { code: "session_forbidden", detail: "Your account cannot access this case.", statuses: [403] },
+  "Session not found.": { code: "session_not_found", detail: "This case could not be found.", statuses: [404] },
+  "Current report checkpoint is unavailable.": { code: "report_checkpoint_missing", detail: "Current report checkpoint is unavailable.", statuses: [404] },
+  "The user_id for an existing session cannot be changed.": { code: "session_owner_mismatch", detail: "This case is already linked to a different account.", statuses: [409] },
+  "This isolated test case was already processed.": { code: "test_case_processed", detail: "This isolated test case was already processed.", statuses: [409] },
+  "Durable recovery is unavailable in development mode.": { code: "recovery_unavailable_dev", detail: "Durable recovery is unavailable in development mode.", statuses: [409] },
+  "Reviewed report release is disabled in development mode.": { code: "release_disabled_dev", detail: "Reviewed report release is disabled in development mode.", statuses: [409] },
+  "Report evidence cannot be staged.": { code: "report_cannot_stage", detail: "Report evidence cannot be staged yet. Refresh the case status.", statuses: [409] },
+  "Read and accept the current consent purpose before granting.": { code: "consent_version_mismatch", detail: "Review and accept the current consent purpose before granting.", statuses: [422] },
+  "Invalid message request.": { code: "invalid_message", detail: "Check the question details and try again.", statuses: [422] },
+  "Invalid reviewed comparison scenario.": { code: "invalid_scenario", detail: "Check the comparison scenario details and try again.", statuses: [422] },
+  "Invalid recovery request.": { code: "invalid_recovery", detail: "Check the recovery request details and try again.", statuses: [422] },
+  "Invalid report release request.": { code: "invalid_release", detail: "Check the release request details and try again.", statuses: [422] },
+  "Invalid human review request.": { code: "invalid_human_review", detail: "Check the human review request and try again.", statuses: [422] },
+  "Invalid advisor decision.": { code: "invalid_advisor_decision", detail: "Check the advisor decision details and try again.", statuses: [422] },
+  "Invalid case binding request.": { code: "invalid_case_binding", detail: "Check the case binding request and try again.", statuses: [422] },
+  "Durable graph runtime is unavailable.": { code: "graph_runtime_unavailable", detail: "Case processing runtime is temporarily unavailable. Retry shortly.", statuses: [503] },
+  "Identity storage is unavailable.": { code: "identity_storage_unavailable", detail: "Identity storage is unavailable.", statuses: [503] },
+  "Live voice is not configured. The mock prototype is disabled.": { code: "voice_unavailable", detail: "Live voice is not configured. The mock prototype is disabled.", statuses: [503] },
+  "Advisor authorization is not configured.": { code: "advisor_auth_unconfigured", detail: "Advisor authorization is not configured on the service.", statuses: [503] },
+  "Human review identity is not configured.": { code: "human_review_unconfigured", detail: "Human review is not configured on the service.", statuses: [503] },
+  "Restricted diagnostics unavailable.": { code: "diagnostics_unavailable", detail: "Service diagnostics are temporarily unavailable. Retry shortly.", statuses: [503] },
+};
+
+async function safeUpstreamError(upstream: Response): Promise<{ detail: string; code?: string }> {
+  const fallback = { detail: "The request could not be completed." };
+  if (![401, 403, 404, 409, 422, 429, 503].includes(upstream.status)) {
+    await upstream.body?.cancel();
+    return fallback;
+  }
+  const contentType = upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    await upstream.body?.cancel();
+    return fallback;
+  }
+  try {
+    const raw = await limitedText(upstream, 4_096);
+    const parsed: unknown = JSON.parse(raw);
+    const detail = parsed && typeof parsed === "object" && !Array.isArray(parsed) && "detail" in parsed && typeof parsed.detail === "string"
+      ? parsed.detail.trim()
+      : "";
+    const matched = detail ? SAFE_UPSTREAM_ERRORS[detail] : undefined;
+    if (matched && matched.statuses.includes(upstream.status)) {
+      return { detail: matched.detail, code: matched.code };
+    }
+  } catch { /* Fall back to static generic detail without reflecting raw content. */ }
+  return fallback;
+}
+
 const empty = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
 function command(path: string, value: unknown): unknown {
   const data = object(value);
   if (path === "message") return messageRequest(data);
   if (path === "consent") return consentRequest(data);
+  if (path === "scenario-history/mutations") {
+    const action = data.action;
+    if (action === "upsert") {
+      if (Object.keys(data).some(key => !["action", "request_key", "expected_revision", "entry"].includes(key))) throw new ContractError();
+      const revision = data.expected_revision;
+      if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 0) throw new ContractError();
+      const entry = object(data.entry);
+      if (Object.keys(entry).some(key => !["id", "value"].includes(key))) throw new ContractError();
+      return { action: "upsert", request_key: identifier(data.request_key), expected_revision: revision, entry: { id: identifier(entry.id), value: entry.value } };
+    }
+    if (action === "delete") {
+      if (Object.keys(data).some(key => !["action", "request_key", "expected_revision", "entry_id"].includes(key))) throw new ContractError();
+      const revision = data.expected_revision;
+      if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 0) throw new ContractError();
+      return { action: "delete", request_key: identifier(data.request_key), expected_revision: revision, entry_id: identifier(data.entry_id) };
+    }
+    throw new ContractError();
+  }
   if (/\/human-review$/.test(path)) return humanReviewCommand(data);
   if (/\/case-binding$/.test(path)) return bindCaseCommand(data);
   if (/^voice\/development\/cases\/.+\/turn$/.test(path)) {
@@ -181,9 +265,9 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       },
     });
     if (!upstream.ok) {
-      await upstream.body?.cancel();
+      const payload = await safeUpstreamError(upstream);
       const retry = Number(upstream.headers.get("retry-after"));
-      return NextResponse.json({ detail: "The request could not be completed." }, { status: upstream.status, headers: {
+      return NextResponse.json(payload, { status: upstream.status, headers: {
         "Cache-Control": "no-store", ...(upstream.status === 429 && upstream.headers.has("retry-after") && Number.isFinite(retry) && retry >= 0 ? { "Retry-After": String(Math.min(Math.ceil(retry), 3600)) } : {}),
       } });
     }

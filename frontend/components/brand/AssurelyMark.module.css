@@ -1,0 +1,72 @@
+.mark {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+  overflow: visible;
+}
+
+.markAnimated .orbitArc {
+  transform-origin: 24px 24px;
+  transition: transform 420ms cubic-bezier(0.23, 1, 0.32, 1), opacity 320ms ease;
+}
+
+.markAnimated .prismLens {
+  transform-origin: 24px 24px;
+  transition: transform 360ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.markAnimated .beacon {
+  transform-origin: 33px 13px;
+  animation: assurely-beacon-pulse 5.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.markAnimated .scanRing {
+  transform-origin: 24px 24px;
+  animation: assurely-orbit-drift 18s linear infinite;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .markAnimated:hover .orbitArc,
+  a:hover > * > .markAnimated .orbitArc,
+  a:hover > .markAnimated .orbitArc {
+    transform: rotate(18deg) scale(1.03);
+  }
+
+  .markAnimated:hover .prismLens,
+  a:hover > * > .markAnimated .prismLens,
+  a:hover > .markAnimated .prismLens {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes assurely-beacon-pulse {
+  0%, 100% {
+    opacity: 0.92;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes assurely-orbit-drift {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markAnimated .beacon,
+  .markAnimated .scanRing {
+    animation: none;
+  }
+
+  .markAnimated .orbitArc,
+  .markAnimated .prismLens {
+    transition: none;
+  }
+}

@@ -123,7 +123,19 @@ async def details(db: AsyncSession, actor: Reviewer, reference: uuid.UUID) -> di
             }
             for document in documents
         ],
+        "product_kind": policy.product_kind,
+        "product_uin": policy.product_uin,
+        "wording_version": policy.wording_version,
+        "selected_option": policy.selected_option,
         "proposed_rules": {"waits": waits, "document_facts": facts},
+        "proposed_life_rules": None if policy.product_kind != "life" else {
+            "product_uin": policy.product_uin, "wording_version": policy.wording_version,
+            "selected_option": policy.selected_option, "revision": policy.revision,
+            "documents": [{"document_id": str(item.id), "kind": item.kind,
+                           "sha256": item.sha256} for item in documents
+                          if item.kind in {"wording", "schedule", "endorsement"}],
+            "rules": [], "unresolved": ["Independent life rule extraction is required."],
+        },
         "notice": "Candidates are not approval. Check all wording, schedule, CIS and endorsements.",
     }
 
@@ -270,7 +282,7 @@ async def decide(
         raise WorkflowError(409, "The document revision changed before this decision.")
     if command.action == "approve":
         if (
-            command.rules is None
+            (command.life_rules if policy.product_kind == "life" else command.rules) is None
             or command.expires_at is None
             or command.expires_at.tzinfo is None
             or not store.now() < command.expires_at <= store.now() + timedelta(days=30)
@@ -278,9 +290,21 @@ async def decide(
             raise WorkflowError(
                 422, "Approval requires sourced rules and an expiry within 30 days."
             )
-        document_set = await validate_rules(db, policy, command.rules)
+        if policy.product_kind == "life":
+            from app.policy_assistant.life_review import validate_life_rules
+            if command.life_rules is None or command.rules is not None:
+                raise WorkflowError(422, "Supply life rules only for this policy.")
+            document_set = await validate_life_rules(db, policy, command.life_rules)
+            approved_rules = json_value(command.life_rules)
+        else:
+            if command.rules is None or command.life_rules is not None:
+                raise WorkflowError(422, "Supply health rules only for this policy.")
+            document_set = await validate_rules(db, policy, command.rules)
+            approved_rules = json_value(command.rules)
         evidence = {
-            "rules": json_value(command.rules),
+            "rules": approved_rules,
+            "product_kind": policy.product_kind,
+            "approved_at": store.now().isoformat(),
             "document_set": document_set,
             "revision": policy.revision,
             "review_id": str(row.id),

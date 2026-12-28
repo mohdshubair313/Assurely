@@ -40,6 +40,7 @@ class SessionState(TypedDict, total=False):
     messages: list[dict[str, Any]]
     user_profile: dict[str, Any]
     # Explicit scenario input for this turn; never inferred from profile fields.
+    life_policy_request: dict[str, Any] | None
     reviewed_comparison_request: dict[str, Any] | None
     consent: dict[str, Any]
     intent: str | None
@@ -82,6 +83,7 @@ def create_initial_state(
         messages=messages,
         user_profile=dict(user_profile or {}),
         reviewed_comparison_request=None,
+        life_policy_request=None,
         consent=consent or {"granted": False, "scopes": []},
         intent=None,
         missing_fields=["age", "city_tier", "dependents", "pre_existing_conditions"],

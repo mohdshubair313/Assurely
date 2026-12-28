@@ -47,7 +47,7 @@ def test_deterministic_route_after_intent() -> None:
     assert route_after_intent(state_health) == ["health_domain_agent", "risk_analysis"]
 
     state_life: SessionState = {"intent": "life"}
-    assert route_after_intent(state_life) == "life_deferred"
+    assert route_after_intent(state_life) == "life_domain_agent"
 
     state_unclear: SessionState = {"intent": "unclear"}
     assert route_after_intent(state_unclear) == "unclear_intent"

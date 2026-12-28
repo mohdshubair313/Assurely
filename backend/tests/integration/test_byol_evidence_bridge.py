@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -106,6 +107,116 @@ async def test_whole_frozen_report_is_authorized_without_transcript_or_money_mut
     await assert_finances_unchanged(setup)
 
 
+async def test_fictional_voice_command_runs_durable_graph_without_releasing_policy_data(
+    setup, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from app.api.v1 import message as api
+    from app.db import turn_recovery
+    from app.graph import runtime
+    from app.graph.nodes import (
+        compare_verify,
+        escalate,
+        guardrail,
+        intent_router,
+        needs_intake,
+        persist_memory,
+    )
+    from app.llm.providers import LLMResult
+    from app.models.db.report_release import ReportHead
+    from app.rag import vector_store
+    from app.voice.fixture_turn import FIXTURE_QUESTIONS
+
+    settings = setup.settings
+    settings.deployment_mode = "internal_testing"
+    settings.voice_byol_fixture_turns_enabled = True
+    settings.database_url = URL
+    for module in (api, runtime, turn_recovery, compare_verify, escalate, guardrail,
+                   persist_memory, vector_store):
+        monkeypatch.setattr(module, "get_settings", lambda: settings)
+    for module in (api, runtime, turn_recovery, compare_verify, persist_memory):
+        monkeypatch.setattr(module, "AsyncSessionLocal", setup.factory)
+    monkeypatch.setattr(vector_store, "_vector_store_instance", None)
+    monkeypatch.setattr(needs_intake, "llm_call", AsyncMock(return_value=LLMResult(
+        content='{"age":35,"city_tier":"tier_1","dependents":0,'
+                '"pre_existing_conditions":false,"existing_coverage":0}',
+        provider="mock", model="synthetic", total_tokens=1,
+    )))
+    monkeypatch.setattr(intent_router, "llm_call", AsyncMock(return_value=LLMResult(
+        content='{"intent":"health"}', provider="mock", model="synthetic", total_tokens=1,
+    )))
+    command = "test fictional waiting periods"
+    question = turn(setup, content=command)
+    ticket = await setup.bridge.begin(setup.provider.room, setup.connection, question)
+    assert ticket is not None
+    async with runtime.durable_graph(setup=True) as graph:
+        monkeypatch.setattr(api, "_production_graph", graph)
+        mode = await setup.bridge.process_fixture(ticket, question)
+        assert mode == "fixture_processed"
+        case_id = uuid.uuid5(uuid.NAMESPACE_URL,
+                            f"assurely:voice-fixture:{ACTOR.issuer}:{setup.owner}:{ticket.id}")
+        config = await runtime.read_config(str(case_id), current_only=True)
+        snapshot = await graph.aget_state(config)
+        assert snapshot.values["messages"][0]["content"] == FIXTURE_QUESTIONS[command]
+        assert snapshot.values["user_id"] == str(setup.owner)
+        assert snapshot.values["calculator_outputs"]["health_cover_sizing"]
+        assert snapshot.values["draft_output"]["publication_gate"] == "blocked"
+        assert snapshot.values["delivery_hold"] is True
+        assert snapshot.values["consent"]["scopes"] == []
+        assert len([point async for point in graph.aget_state_history(config)]) >= 10
+        assert await setup.bridge.process_fixture(ticket, question) == "fixture_unavailable"
+    async with setup.factory() as db:
+        head = await db.get(ReportHead, (ACTOR.issuer, case_id))
+        assert head.status == "complete" and head.report_digest is None
+    prepared = await setup.bridge.prepare(ticket, question, operational_mode=mode)
+    assert prepared.binding_id is None
+    assert "processed the fictional question" in prepared.content
+    assert (await setup.bridge.authorize_send(prepared)).frame["content"] == prepared.content
+    assert await setup.bridge.complete(ticket)
+    assert await setup.bridge.begin(setup.provider.room, setup.connection, question) is None
+    await assert_finances_unchanged(setup)
+
+
+async def test_fictional_command_requires_separate_gate(setup, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    execute = AsyncMock()
+    monkeypatch.setattr("app.voice.byol_evidence.execute_fixture", execute)
+    question = turn(setup, content="test fictional exclusions")
+    ticket = await setup.bridge.begin(setup.provider.room, setup.connection, question)
+    assert ticket is not None
+    assert await setup.bridge.process_fixture(ticket, question) == "fixture_unavailable"
+    execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("failure", ["consent", "public", "production", "tools"])
+async def test_fictional_graph_authority_fails_closed(setup, monkeypatch, failure):
+    from unittest.mock import AsyncMock
+
+    setup.settings.voice_byol_fixture_turns_enabled = True
+    setup.settings.deployment_mode = "internal_testing"
+    if failure == "consent":
+        async with setup.factory() as db, db.begin():
+            await db.execute(update(ConsentRecord).where(
+                ConsentRecord.user_id == setup.owner,
+                ConsentRecord.scope == "process_comparison",
+            ).values(revoked_at=datetime.now(UTC)))
+    elif failure == "public":
+        setup.settings.deployment_mode = "public"
+    elif failure == "production":
+        setup.settings.environment = "production"
+    else:
+        setup.settings.voice_tools_enabled = False
+    execute = AsyncMock()
+    monkeypatch.setattr("app.voice.byol_evidence.execute_fixture", execute)
+    question = turn(setup, content="test fictional exclusions")
+    ticket = await setup.bridge.begin(setup.provider.room, setup.connection, question)
+    assert ticket is not None
+    assert await setup.bridge.process_fixture(ticket, question) == "fixture_unavailable"
+    execute.assert_not_awaited()
+
+
 async def test_duplicate_response_claim_is_single_winner_across_real_transactions(setup):
     from app.models.db.voice_byol_turn import VoiceByolTurn
 
@@ -200,8 +311,9 @@ async def main():
       await engine.dispose()
 asyncio.run(main())
 """
-    process = await asyncio.create_subprocess_exec(
-        sys.executable,
+    process = await asyncio.to_thread(
+        subprocess.run,
+        [sys.executable,
         "-c",
         script,
         URL,
@@ -209,18 +321,13 @@ asyncio.run(main())
         str(setup.provider.agent),
         str(setup.owner),
         setup.provider.room,
-        str(setup.connection),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+        str(setup.connection)],
+        capture_output=True,
+        timeout=25,
+        check=False,
     )
-    try:
-        stdout, _ = await asyncio.wait_for(process.communicate(), 25)
-    finally:
-        if process.returncode is None:
-            process.kill()
-            await process.wait()
     assert process.returncode == 0
-    assert json.loads(stdout) == {"replayed": False}
+    assert json.loads(process.stdout) == {"replayed": False}
     await assert_finances_unchanged(setup)
 
 

@@ -28,6 +28,53 @@ async function addFile(page: Page, kind: string, filename: string) {
   await expect(page.getByRole("list", { name: "Private policy documents" })).toContainText(filename);
 }
 
+test("life documents require separate purpose and independently reviewed dated sources", async ({ page, context, browser }) => {
+  await signIn(context, "owner");
+  await page.goto("/workspace");
+  await choose(page, "Insurance type", "Life insurance");
+  await page.getByLabel("Product UIN", { exact: true }).fill("SYNTHETIC-UIN");
+  await page.getByLabel("Wording version", { exact: true }).fill("fixture-v1");
+  await page.getByLabel("Issued policy option", { exact: true }).fill("synthetic-option");
+  await page.getByLabel("Name this policy").fill("Synthetic life browser case");
+  await page.getByLabel("I allow processing and private storage of these policy documents").check();
+  await page.getByRole("button", { name: "Create private policy", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Synthetic life browser case" })).toBeVisible();
+  await addFile(page, "Policy wording", "synthetic-life-wording.pdf");
+  await addFile(page, "Personal schedule", "synthetic-life-schedule.pdf");
+  await page.getByLabel("Member name", { exact: true }).fill("Synthetic life member");
+  await page.getByRole("button", { name: "Add covered member", exact: true }).click();
+  await page.getByLabel("Your policy question").fill("Explain my life policy benefits");
+  await page.getByRole("button", { name: "Ask about selected policy" }).click();
+  const answer = page.getByTestId("private-answer").last();
+  await expect(answer).toContainText("review");
+  await expect(page.getByRole("heading", { name: "Understand your policy, one topic at a time" })).toHaveCount(0);
+  const policies = await (await context.request.get("/api/backend/customer-policies")).json();
+  const policy = policies.policies.find((item: { name: string }) => item.name === "Synthetic life browser case");
+  expect(policy.product_kind).toBe("life");
+  const history = await (await context.request.get(`/api/backend/customer-policies/${policy.id}/questions`)).json();
+  const held = history.answers[0];
+  const reviewer = await browser.newContext({ baseURL: "http://127.0.0.1:3097" });
+  await signIn(reviewer, "reviewer");
+  const origin = { Origin: "http://127.0.0.1:3097" };
+  const claim = await reviewer.request.post(`/api/backend/customer-policy-reviews/${held.review_reference}/claim`, { headers: origin, data: {} });
+  expect(claim.status()).toBe(200);
+  const details = await claim.json();
+  const quote = "The selected death benefit is stated in the personal schedule.";
+  const wording = policy.documents.find((item: { kind: string }) => item.kind === "wording");
+  const decision = await reviewer.request.post(`/api/backend/customer-policy-reviews/${details.id}/decision`, { headers: origin, data: {
+    request_key: crypto.randomUUID(), revision: details.revision, action: "approve",
+    reason: "Independent review of explicitly synthetic browser evidence", expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    life_rules: { ...details.proposed_life_rules, unresolved: [], rules: [{ topic: "benefits", explanation: quote,
+      references: [{ document_id: wording.id, pdf_page: 1, clause: "Synthetic benefit", quote }] }] },
+  } });
+  expect(decision.status()).toBe(200);
+  await answer.getByRole("button", { name: "Refresh this answer" }).click();
+  await expect(answer).toContainText(quote);
+  await expect(answer).toContainText("Last verified");
+  expect((await context.request.get(`/api/backend/customer-policies/${policy.id}/documents/${wording.id}/file`)).status()).toBe(200);
+  await reviewer.close();
+});
+
 test("workspace uploads, missing date, same-question continuation and private page citation", async ({ page, context, browser }) => {
   await signIn(context, "owner");
   await page.goto("/workspace");
@@ -39,10 +86,17 @@ test("workspace uploads, missing date, same-question continuation and private pa
   await addFile(page, "Personal schedule", "synthetic-schedule.pdf");
   await page.getByLabel("Member name", { exact: true }).fill("Synthetic member");
   await page.getByRole("button", { name: "Add covered member", exact: true }).click();
+  const learning = page.getByRole("region", { name: "Understand your policy, one topic at a time" });
+  await learning.getByText("Explore topics and saved progress", { exact: true }).click();
+  const waitingTopic = learning.getByRole("listitem").filter({ hasText: "Waiting periods" });
+  await expect(waitingTopic.getByRole("button", { name: "I understand", exact: true })).toBeDisabled();
+  await waitingTopic.getByRole("button", { name: "Revisit later", exact: true }).click();
+  await learning.getByRole("button", { name: "Refresh checklist", exact: true }).click();
+  await expect(waitingTopic).toContainText("Revisit later");
   await page.getByLabel("Your policy question", { exact: true }).fill("When does my waiting period end?");
   await page.getByRole("button", { name: "Ask about selected policy", exact: true }).click();
   const answer = page.getByTestId("private-answer");
-  await expect(answer).toContainText("needs input");
+  await expect(answer).toContainText("More details needed");
   const policies = await (await context.request.get("/api/backend/customer-policies")).json();
   const policy = policies.policies.find((item: { name: string }) => item.name === "Synthetic waiting-period policy");
   const history = await (await context.request.get(`/api/backend/customer-policies/${policy.id}/questions`)).json();
@@ -91,7 +145,7 @@ test("workspace uploads, missing date, same-question continuation and private pa
   await page.getByRole("button", { name: "Add covered member", exact: true }).click();
   await page.getByLabel("Your policy question", { exact: true }).fill("When does my waiting period end?");
   await page.getByRole("button", { name: "Ask about selected policy", exact: true }).click();
-  await expect(page.getByTestId("private-answer")).toContainText("review required");
+  await expect(page.getByTestId("private-answer")).toContainText("Review required");
   const updated = await (await context.request.get("/api/backend/customer-policies")).json();
   const secondPolicy = updated.policies.find((item: { name: string }) => item.name === "Synthetic different waiting period");
   const secondHistory = await (await context.request.get(`/api/backend/customer-policies/${secondPolicy.id}/questions`)).json();
@@ -115,7 +169,7 @@ test("workspace uploads, missing date, same-question continuation and private pa
     request_key: crypto.randomUUID(), revision: review.revision, action: "revoke", reason: "Synthetic revocation check",
   } })).status()).toBe(200);
   await page.getByTestId("private-answer").getByRole("button", { name: "Refresh this answer" }).click();
-  await expect(page.getByTestId("private-answer")).toContainText("review required");
+  await expect(page.getByTestId("private-answer")).toContainText("Review required");
   await expect(page.getByTestId("private-answer")).not.toContainText("2027-01-31");
   await reviewer.close();
 });
@@ -136,7 +190,7 @@ test("workspace expense asks for complete history, itemised bill and room detail
   await page.getByLabel("Your policy question", { exact: true }).fill("How much might I pay for this bill?");
   await page.getByRole("button", { name: "Ask about selected policy", exact: true }).click();
   const answer = page.getByTestId("private-answer");
-  await expect(answer).toContainText("review required");
+  await expect(answer).toContainText("Review required");
   const policies = await (await context.request.get("/api/backend/customer-policies")).json();
   const policy = policies.policies.find((item: { name: string }) => item.name === "Synthetic expense policy");
   const history = await (await context.request.get(`/api/backend/customer-policies/${policy.id}/questions`)).json();
@@ -190,13 +244,17 @@ test("workspace reports unreadable PDFs, retry and missing schedule guidance", a
   await expect(page.getByRole("heading", { name: "Synthetic failed PDF recovery" })).toBeVisible();
   await addFile(page, "Policy wording", "synthetic-unreadable.pdf");
   const documents = page.getByRole("list", { name: "Private policy documents" });
-  await expect(documents).toContainText("failed");
+  await expect(documents).toContainText("Needs attention");
   await expect(documents).toContainText("searchable PDF");
   await documents.getByRole("button", { name: "Retry processing" }).click();
-  await expect(documents).toContainText("failed");
+  await expect(documents).toContainText("Needs attention");
   await documents.getByRole("button", { name: "Remove file" }).click();
+  await documents.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("synthetic-unreadable.pdf", { exact: true })).toBeVisible();
+  await documents.getByRole("button", { name: "Remove file" }).click();
+  await documents.getByRole("button", { name: "Confirm remove" }).click();
   await expect(page.getByText("synthetic-unreadable.pdf", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/upload a searchable copy of the policy wording/)).toBeVisible();
+  await expect(page.getByText(/upload a searchable copy of the policy wording/i)).toBeVisible();
   await addFile(page, "Policy wording", "synthetic-wording.pdf");
   await expect(page.getByText(/upload your personal policy schedule/)).toBeVisible();
 });
@@ -215,7 +273,7 @@ test("CIS conflict stays held until an independent reviewer records a sourced re
   await page.getByLabel("Your policy question", { exact: true }).fill("Cross-check my CIS");
   await page.getByRole("button", { name: "Ask about selected policy", exact: true }).click();
   const answer = page.getByTestId("private-answer");
-  await expect(answer).toContainText("review required");
+  await expect(answer).toContainText("Review required");
   const policies = await (await context.request.get("/api/backend/customer-policies")).json();
   const policy = policies.policies.find((item: { name: string }) => item.name === "Synthetic CIS conflict");
   const history = await (await context.request.get(`/api/backend/customer-policies/${policy.id}/questions`)).json();

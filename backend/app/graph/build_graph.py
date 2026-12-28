@@ -32,6 +32,7 @@ from app.graph.nodes.guardrail import guardrail_node
 from app.graph.nodes.health_domain_agent import health_domain_agent_node
 from app.graph.nodes.input_validate import input_validate_node
 from app.graph.nodes.intent_router import intent_router_node
+from app.graph.nodes.life_domain_agent import life_domain_agent_node
 from app.graph.nodes.needs_intake import needs_intake_node
 from app.graph.nodes.persist_memory import persist_memory_node
 from app.graph.nodes.risk_analysis import risk_analysis_node
@@ -63,7 +64,7 @@ def route_after_input_validation(
 
 def route_after_intent(
     state: SessionState,
-) -> list[str] | Literal["life_deferred", "unclear_intent"]:
+) -> list[str] | Literal["life_domain_agent", "unclear_intent"]:
     """Deterministic routing after intent_router based on explicit state['intent'].
 
     AGENTS.md rule 2: conditional edges over explicit state fields.
@@ -74,7 +75,7 @@ def route_after_intent(
     if intent == "health":
         return ["health_domain_agent", "risk_analysis"]
     elif intent == "life":
-        return "life_deferred"
+        return "life_domain_agent"
     return "unclear_intent"
 
 
@@ -99,6 +100,8 @@ def build_graph(
     builder.add_node(
         "health_domain_agent", trace_node("health-domain-agent", health_domain_agent_node)
     )
+    builder.add_node("life_domain_agent", trace_node("life-domain-agent", life_domain_agent_node))
+    builder.add_edge("life_domain_agent", "guardrail")
     builder.add_node("risk_analysis", trace_node("risk-analysis", risk_analysis_node))
     builder.add_node(
         "compare_verify", trace_node("compare-verify", compare_verify_node)
@@ -138,7 +141,7 @@ def build_graph(
         {
             "health_domain_agent": "health_domain_agent",
             "risk_analysis": "risk_analysis",
-            "life_deferred": "persist_memory",  # Persist before returning scope message
+            "life_domain_agent": "life_domain_agent",
             "unclear_intent": "persist_memory",  # Persist before returning clarification
         },
     )

@@ -121,6 +121,14 @@ def postgres_database():
                 SELECT entry_age_min, entry_age_max, waiting_period_days_preexisting
                 FROM policy_terms WHERE record_kind='legacy'
             """)).one() == (18, 65, 730)
+        migrate(url, command.upgrade, "019_policy_learning")
+        with engine.connect() as db:
+            assert "policy_learning_events" in inspect(db).get_table_names()
+        migrate(url, command.downgrade, "018_customer_policies")
+        with engine.connect() as db:
+            assert "policy_learning_events" not in inspect(db).get_table_names()
+        migrate(url, command.upgrade, "019_policy_learning")
+        migrate(url, command.upgrade, "020_life_policy")
         yield url
     finally:
         engine.dispose()
@@ -337,6 +345,6 @@ async def test_postgres_history_prevents_destructive_downgrade(private_client, p
         )
     async with factory() as db:
         assert await db.scalar(text("SELECT version_num FROM alembic_version")) == (
-            "018_customer_policies"
+            "020_life_policy"
         )
         assert await db.scalar(select(func.count()).select_from(CustomerPolicyReview)) is not None

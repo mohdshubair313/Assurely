@@ -3,16 +3,34 @@
 CONSENT_VERSION = "2026-11-04"
 VOICE_CONSENT_VERSION = "voice-2026-11-05"
 VOICE_REPORT_SPEECH_CONSENT_VERSION = "voice-report-speech-2026-11-09"
+LIFE_POLICY_CONSENT_VERSION = "life-policy-2026-12-25"
+SCENARIO_HISTORY_CONSENT_VERSION = "fictional-scenario-history-2026-12-26"
 
 
 def purpose_version(scope: str) -> str:
     """Report export is a separate purpose; old audio/general receipts keep their versions."""
     if scope == "voice_report_speech":
         return VOICE_REPORT_SPEECH_CONSENT_VERSION
+    if scope == "process_life_policy":
+        return LIFE_POLICY_CONSENT_VERSION
+    if scope == "save_scenario_history":
+        return SCENARIO_HISTORY_CONSENT_VERSION
     return VOICE_CONSENT_VERSION if scope.startswith("voice_") else CONSENT_VERSION
 
 
 CONSENT_PURPOSES = {
+    "save_scenario_history": (
+        "Save up to ten fictional claim-cost explorer scenarios in your account for up to "
+        "90 days after your last update so you can view them across signed-in devices. "
+        "Do not enter policy documents, medical details or personal identifiers. "
+        "Withdrawing this consent blocks reads and writes and deletes saved account scenarios."
+    ),
+    "process_life_policy": (
+        "Process your uploaded life-policy wording, schedule, endorsements and submitted details "
+        "to explain independently reviewed benefits, exclusions, declarations, grace, lapse and "
+        "revival terms. This does not authorize sharing with a voice provider "
+        "or health comparisons."
+    ),
     "voice_demo": (
         "Run the synthetic no-audio demo and store its session and simulated usage records."
     ),

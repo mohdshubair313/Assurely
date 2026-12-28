@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import stat
 import uuid
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from app.core.config import Settings
 from app.rag.ingestion import ingest_document
 from app.rag.ingestion_screening import (
     QuarantineStore,
@@ -346,8 +348,9 @@ def test_quarantine_store_records_and_persistence(tmp_path: Path) -> None:
     assert record.source_url == "https://www.hdfcergo.com/doc.pdf"
     assert doc not in log_file.read_text(encoding="utf-8")
     assert "secret" not in log_file.read_text(encoding="utf-8")
-    assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
-    assert stat.S_IMODE(log_file.parent.stat().st_mode) == 0o700
+    if os.name == "posix":
+        assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
+        assert stat.S_IMODE(log_file.parent.stat().st_mode) == 0o700
 
     # In-memory retrieval
     records = store.list_records()
@@ -386,6 +389,26 @@ def test_quarantine_persistence_failure_does_not_return_success(
     with pytest.raises(PermissionError, match="simulated storage denial"):
         store.add_quarantine(screen, doc)
     assert store.list_records() == []
+
+
+@pytest.mark.skipif(os.name == "posix", reason="Windows non-POSIX regression checks")
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_quarantine_store_requires_posix_outside_development(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, environment: str
+) -> None:
+    with pytest.raises(RuntimeError, match="POSIX"):
+        QuarantineStore(log_path=tmp_path / "quarantine.jsonl", require_posix=True)
+
+    monkeypatch.setattr(
+        "app.rag.ingestion_screening.get_settings",
+        lambda: Settings(
+            _env_file=None,
+            environment=environment,
+            exception_log_dir=str(tmp_path / "private"),
+        ),
+    )
+    with pytest.raises(RuntimeError, match="POSIX"):
+        QuarantineStore(log_path=tmp_path / "quarantine.jsonl")
 
 
 def test_ingest_document_end_to_end(clean_quarantine_store: QuarantineStore) -> None:

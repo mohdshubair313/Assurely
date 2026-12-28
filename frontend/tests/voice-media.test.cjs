@@ -218,3 +218,24 @@ test("microphone enable completing across reconnect is muted and requires a new 
   assert.equal(f.state.mic.at(-1), false);
   await f.controller.disconnect();
 });
+
+test("speaking indicator follows remote activity and clears on blocked playback or reconnect", async () => {
+  const f = fixture();
+  await f.controller.connect(connection, consent);
+  const snapshot = () => f.controller.getSnapshot().remoteSpeaking;
+  f.state.listener("remote-activity", "speaking");
+  assert.equal(snapshot(), true);
+  f.state.listener("remote-activity", "quiet");
+  assert.equal(snapshot(), false);
+  f.state.listener("remote-activity", "speaking");
+  f.state.listener("playback-blocked");
+  f.state.listener("remote-activity", "speaking");
+  assert.equal(snapshot(), false);
+  await f.controller.enablePlayback();
+  f.state.listener("remote-activity", "speaking");
+  assert.equal(snapshot(), true);
+  f.state.listener("reconnecting");
+  f.state.listener("remote-activity", "speaking");
+  assert.equal(snapshot(), false);
+  await f.controller.disconnect();
+});

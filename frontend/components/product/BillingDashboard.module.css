@@ -1,0 +1,323 @@
+/* Affect-UI-inspired Settings Subscription + Pricing Plans (Coolors + Antique Gold) */
+
+.page {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 24px 0 64px;
+  display: grid;
+  gap: 22px;
+}
+
+.heroBand {
+  padding: 32px;
+  border-radius: 24px;
+  color: #F7EFE0;
+  background:
+    radial-gradient(ellipse at 90% 10%, rgba(102, 153, 155, 0.28), transparent 60%),
+    linear-gradient(135deg, #2B3A67 0%, #1B2542 100%);
+  border: 1px solid rgba(223, 177, 105, 0.28);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 10px;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #F0D29C;
+}
+
+.eyebrow > span {
+  width: 18px;
+  height: 1.5px;
+  background: #DFB169;
+}
+
+.heroBand .title {
+  margin: 0 0 8px;
+  font-family: var(--font-dm-serif), Georgia, serif;
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: 400;
+  line-height: 1.08;
+  color: #F7EFE0;
+}
+
+.lede {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #D9E2EA;
+}
+
+.subCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+  padding: 24px;
+  border-radius: 20px;
+  border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.14));
+  background: var(--ws-surface, #FCFBF7);
+}
+
+.subMain {
+  display: grid;
+  gap: 8px;
+}
+
+.subBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ws-gold-strong, #8A5E1E);
+  background: rgba(199, 146, 70, 0.14);
+}
+
+:global([data-theme="dark"]) .subBadge {
+  color: #F0D29C;
+}
+
+.subTitle {
+  margin: 0;
+  font-family: var(--font-dm-serif), Georgia, serif;
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.subDesc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ws-muted, #496A81);
+}
+
+.subStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.statBox {
+  display: grid;
+  gap: 4px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.14));
+  background: var(--canvas, #FAF8F2);
+}
+
+.statBox span {
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ws-muted, #496A81);
+}
+
+.statBox strong {
+  font-size: 13px;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.sectionHead {
+  margin-bottom: 14px;
+}
+
+.sectionTitle {
+  margin: 0 0 4px;
+  font-family: var(--font-dm-serif), Georgia, serif;
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.sectionNote {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ws-muted, #496A81);
+}
+
+.planGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.planCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  border-radius: 20px;
+  border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.14));
+  background: var(--ws-surface, #FCFBF7);
+}
+
+.planFeatured {
+  border-color: #C79246;
+  box-shadow: 0 0 0 1px rgba(199, 146, 70, 0.25), 0 18px 34px -22px rgba(27, 37, 66, 0.35);
+}
+
+.planHead {
+  display: grid;
+  gap: 8px;
+}
+
+.planBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ws-gold-strong, #8A5E1E);
+  background: rgba(199, 146, 70, 0.14);
+}
+
+:global([data-theme="dark"]) .planBadge {
+  color: #F0D29C;
+}
+
+.planName {
+  margin: 0;
+  font-family: var(--font-dm-serif), Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.planPriceRow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.planPriceRow strong {
+  font-family: var(--font-dm-serif), Georgia, serif;
+  font-size: 28px;
+  font-weight: 400;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.planPriceRow span {
+  font-size: 12px;
+  color: var(--ws-muted, #496A81);
+}
+
+.planSummary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ws-muted, #496A81);
+}
+
+.featureList {
+  flex: 1;
+  list-style: none;
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--ws-line, rgba(43, 58, 103, 0.14)) 70%, transparent);
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.featureList li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.featureList svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #66999B;
+}
+
+.planBtn,
+.planBtnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.planBtn {
+  border: 1px solid var(--ws-line-strong, rgba(43, 58, 103, 0.22));
+  color: var(--ws-ink, #2B3A67);
+  background: transparent;
+}
+
+.planBtnPrimary {
+  background: #2B3A67;
+  color: #F7EFE0;
+}
+
+.invoiceCard {
+  display: grid;
+  gap: 8px;
+  padding: 20px 24px;
+  border-radius: 18px;
+  border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.14));
+  background: var(--ws-surface, #FCFBF7);
+}
+
+.invoiceHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.invoiceHead h2 {
+  margin: 0;
+  font-family: var(--font-dm-serif), Georgia, serif;
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--ws-ink, #2B3A67);
+}
+
+.invoiceEmpty {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ws-muted, #496A81);
+}
+
+@media (max-width: 900px) {
+  .subCard {
+    grid-template-columns: 1fr;
+  }
+  .planGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .subStats {
+    grid-template-columns: 1fr;
+  }
+  .heroBand {
+    padding: 24px 20px;
+  }
+}

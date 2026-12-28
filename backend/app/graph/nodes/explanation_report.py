@@ -223,6 +223,16 @@ def _parse_sentences(content: str, evidence: list[dict[str, Any]]) -> list[dict[
 async def explanation_report_node(state: SessionState) -> dict[str, Any]:
     """Render sourced explanation; escalation affects delivery, never generation."""
     draft = state.get("draft_output", {})
+    if draft.get("private_life_graph"):
+        answer = draft.get("private_life_answer") or {}
+        life_sentences = [{"text": claim["text"], "citations": [
+            {"source": ref["clause"], "last_verified": ref["last_verified"],
+             "url": ref["url"]} for ref in claim["sources"]
+        ]} for claim in answer.get("claims", [])]
+        return {"output": {"reply": "", "sentences": life_sentences,
+                           "report_status": "private_life_report_held",
+                           "requires_fresh_lookup": True}}
+
     reviewed_path = "reviewed_comparison" in draft or draft.get("publication_gate") == "blocked"
     unavailable: list[dict[str, str]] = []
     evidence: list[dict[str, Any]]

@@ -1,0 +1,68 @@
+# Assurely — Full Context for Answer Engines & Technical Readers
+
+Canonical URL: https://assurely.shubair.in
+Repository: https://github.com/mohdshubair313/assurely
+Product focus: Health insurance transparency and policy-wording clarity in India
+Channel: Web application (Phase 1)
+
+## What Assurely Is
+
+Assurely helps policyholders and prospective buyers in India understand health insurance documents before relying on them during a claim. Instead of marketing summaries or opaque promises, Assurely centers the actual policy schedule, source clauses, linked conditions, and verification dates.
+
+The platform frames every comparison around **need-fit trade-offs** — connecting health history, household setup, and budget constraints directly to documented limits, waiting periods, co-payments, and exclusions.
+
+## What Assurely Does Not Do
+
+- It does not declare a universal winner or assign arbitrary policy scores.
+- It does not fabricate premiums, waiting periods, sub-limits, or eligibility answers when policy wording is absent.
+- It does not grant document processing, voice microphone, or advisor handoff consent merely upon sign-in.
+- It does not treat a verbal statement or landing-page preview as verified policy evidence.
+- It does not cover life insurance, WhatsApp delivery, or renewal reminders in the current Phase 1 scope.
+
+## Core Architecture & Safety Design
+
+1. **Deterministic routing & lookups**: Workflow transitions follow explicit state checks rather than open-ended model guesses. Facts with one exact answer (eligibility, exclusions, sum-insured limits, dates) come from structured policy term lookups; retrieval is reserved for clause wording and plain-language explanations.
+2. **Distributed safeguards**: Input validation, rate limiting, ingestion screening, compliance verification before delivery, and human advisor escalation operate as separate controls.
+3. **Citation & verification standard**: Policy-specific answers carry both a source reference (document and clause/page) and a last-verified date. If a policy document has not been supplied or a clause remains unreadable, Assurely explicitly marks it as unverified or needing input.
+4. **Private consent-gated workspace**: Policy PDF uploads, derived notes, and conversations are isolated per authenticated account behind explicit processing consent controls.
+5. **Voice orientation guide (Sanjay)**: An optional, AI-disclosed WebRTC voice assistant built for workspace orientation and fictional practice prompts. Browser microphone testing runs locally before connecting; explicit microphone and vendor-processing consents gate each session; raw microphone audio samples are not recorded or stored by the browser client.
+
+## Key Policy Concepts Covered in the Decoder
+
+1. **Room rent**: Allowed room categories, daily limits, and linked proportional deduction clauses.
+2. **Waiting periods**: Initial waiting periods, specific-condition clauses, and pre-existing condition requirements.
+3. **Co-payment**: Triggering conditions, documented share calculations, and stated exceptions.
+4. **Sum insured**: Individual versus shared family cover, schedule-level limits, and benefit-specific conditions.
+5. **Day-care procedures**: Treatment-specific wording, admission criteria, and applicable exclusions.
+6. **Existing conditions**: Disclosure questions, related policy clauses, and items to confirm with a human advisor.
+
+## Frequently Asked Questions
+
+### Can the public landing-page preview verify my policy?
+No. The interactive examples on the homepage explain which clauses and questions to examine. No policy document is connected in the preview, so no policy-specific conclusion or figure is verified there.
+
+### How does Assurely handle policy comparisons?
+Assurely uses need-fit framing across three lenses: your needs (health history, household, budget), policy conditions (limits, waiting periods, exclusions), and evidence (the exact wording and verification date behind each statement).
+
+### What if a clause is ambiguous or needs professional review?
+Assurely surfaces open questions and supports escalation to a human advisor review flow when wording is unclear, conflicted, or high-stakes. Live handoff depends on a configured advisor destination.
+
+### Does signing in automatically allow processing my health documents?
+No. Signing in authenticates your private workspace only. Document processing, comparison consent, and voice session permissions require separate explicit choices.
+
+### How can developers or insurance domain reviewers contribute?
+Assurely is open source on GitHub. Issues, documentation improvements, accessibility refinements, and code contributions are welcome at https://github.com/mohdshubair313/assurely.
+
+## Links
+
+- Homepage: https://assurely.shubair.in/
+- How It Works: https://assurely.shubair.in/how-it-works
+- Clause Guides Hub: https://assurely.shubair.in/guides
+- Room Rent Limits Guide: https://assurely.shubair.in/guides/room-rent-deduction
+- Waiting Periods Guide: https://assurely.shubair.in/guides/waiting-periods
+- Co-Payment Guide: https://assurely.shubair.in/guides/co-payment
+- Portability Guide: https://assurely.shubair.in/guides/portability
+- Concise summary: https://assurely.shubair.in/llms.txt
+- Sitemap: https://assurely.shubair.in/sitemap.xml
+- Robots policy: https://assurely.shubair.in/robots.txt
+- GitHub Repository: https://github.com/mohdshubair313/assurely

@@ -41,7 +41,9 @@ def test_conflicting_tls_modes_fail():
 async def test_readiness_checks_both_dependencies(db_ok, redis_ok, failed_dependencies, caplog):
     db = AsyncMock()
     db.__aenter__.return_value = db
-    db.scalar.return_value = "013_vaani_backend" if db_ok else "012_voice_lifecycle"
+    db.scalar.side_effect = (
+        ["020_life_policy", True] if db_ok else ["012_voice_lifecycle"]
+    )
     redis = AsyncMock()
     redis.ping.return_value = redis_ok
     with patch("app.ops.readiness.AsyncSessionLocal", return_value=db), patch(
@@ -68,7 +70,7 @@ async def test_readiness_retries_one_transient_redis_ping_only(recover):
 
     db = AsyncMock()
     db.__aenter__.return_value = db
-    db.scalar.return_value = "018_customer_policies"
+    db.scalar.side_effect = ["020_life_policy", True]
     redis = AsyncMock()
     redis.ping.side_effect = [RedisConnectionError(), True if recover else RedisConnectionError()]
     with patch("app.ops.readiness.AsyncSessionLocal", return_value=db), patch(
@@ -189,3 +191,88 @@ def test_unhealthy_or_stopped_voice_recovery_blocks_readiness(ready,done):
         application.state.voice_recovery_ready=ready
         application.state.voice_recovery_task=SimpleNamespace(done=lambda:done)
         assert TestClient(application).get('/ready').status_code==503
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revision,table_exists", [
+    ("017_voice_byol_turns", True), ("020_life_policy", False),
+])
+async def test_readiness_requires_private_policy_revision_and_storage(revision, table_exists):
+    db = AsyncMock()
+    db.__aenter__.return_value = db
+    db.scalar.side_effect = [revision, table_exists]
+    redis = AsyncMock()
+    redis.ping.return_value = True
+    with patch("app.ops.readiness.AsyncSessionLocal", return_value=db), patch(
+        "app.ops.readiness.get_redis_client", AsyncMock(return_value=redis),
+    ):
+        assert not await dependencies_ready()
+    assert db.scalar.await_count == (2 if revision == "020_life_policy" else 1)
+
+
+def test_auth_identity_engine_uses_pg8000_only_in_windows_dev_and_preserves_psycopg_in_prod(
+    tmp_path, monkeypatch,
+):
+    import os
+    import ssl
+    from pathlib import Path
+
+    from app.core.config import Settings
+    from app.db import auth_identity
+
+    ca_file = tmp_path / "ca.pem"
+    ca_file.write_text("dummy-ca", encoding="utf-8")
+    dsn = "postgres://svc:pw@db.invalid:18314/defaultdb?ssl=verify-full"
+
+    monkeypatch.setattr(auth_identity.ssl, "create_default_context", lambda cafile: (
+        SimpleNamespace(cafile=cafile, check_hostname=False, verify_mode=ssl.CERT_NONE)
+    ))
+    captured: list[tuple[object, dict[str, object]]] = []
+
+    def fake_create_engine(url, **kwargs):
+        captured.append((url, kwargs))
+        return SimpleNamespace(url=url, kwargs=kwargs, dispose=lambda: None)
+
+    monkeypatch.setattr(auth_identity, "create_engine", fake_create_engine)
+    monkeypatch.setattr(auth_identity.event, "listens_for", lambda *a, **kw: (lambda fn: fn))
+    monkeypatch.setattr(auth_identity, "_dev_ca_path", lambda settings, _url: (
+        ca_file if settings.environment == "development" else None
+    ))
+
+    # 1. Windows development with pg8000 available -> pg8000 + verified SSLContext
+    auth_identity._engine.cache_clear()
+    monkeypatch.setattr(auth_identity.os, "name", "nt")
+    monkeypatch.setattr(auth_identity.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(auth_identity, "get_settings", lambda: Settings(
+        _env_file=None, environment="development", database_url=dsn,
+    ))
+    dev_engine = auth_identity._engine(dsn)
+    assert dev_engine.url.drivername == "postgresql+pg8000"
+    assert dev_engine.url.query == {}
+    ssl_ctx = dev_engine.kwargs["connect_args"]["ssl_context"]
+    assert ssl_ctx.cafile == str(ca_file)
+    assert ssl_ctx.check_hostname is True
+    assert ssl_ctx.verify_mode == ssl.CERT_REQUIRED
+
+    # 2. staging/production -> always psycopg + checkpoint_conninfo(url)
+    for env_name in ("staging", "production"):
+        auth_identity._engine.cache_clear()
+        monkeypatch.setattr(auth_identity, "get_settings", lambda e=env_name: Settings(
+            _env_file=None, environment=e, database_url=dsn,
+        ))
+        prod_engine = auth_identity._engine(dsn)
+        assert prod_engine.url.drivername == "postgresql+psycopg"
+        assert prod_engine.url.query["sslmode"] == "verify-full"
+        assert prod_engine.url.query["sslrootcert"] == "system"
+
+    # 3. POSIX development -> preserves psycopg + checkpoint_conninfo(url)
+    auth_identity._engine.cache_clear()
+    monkeypatch.setattr(auth_identity.os, "name", "posix")
+    monkeypatch.setattr(auth_identity, "get_settings", lambda: Settings(
+        _env_file=None, environment="development", database_url=dsn,
+    ))
+    posix_engine = auth_identity._engine(dsn)
+    assert posix_engine.url.drivername == "postgresql+psycopg"
+    assert posix_engine.url.query["sslmode"] == "verify-full"
+    auth_identity._engine.cache_clear()
+    assert Path(ca_file).exists() and os.name in {"nt", "posix"}

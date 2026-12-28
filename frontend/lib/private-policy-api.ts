@@ -7,6 +7,7 @@ export interface PrivateDocument {
 export interface PrivateMember { id: string; name: string; details: Record<string, unknown> }
 export interface PrivatePolicy {
   id: string; name: string; employer: boolean; revision: number;
+  product_kind?: "health" | "life"; product_uin?: string; wording_version?: string; selected_option?: string;
   documents: PrivateDocument[]; members: PrivateMember[];
   review: { id: string; state: string } | null;
 }
@@ -97,7 +98,9 @@ export function privatePolicy(value: unknown): PrivatePolicy {
       !Array.isArray(data.documents) || data.documents.length > 20 ||
       !Array.isArray(data.members) || data.members.length > 30) throw new ContractError();
   const review = data.review === null ? null : object(data.review);
-  return { id, name: text(data.name, 100), employer: data.employer, revision: data.revision as number,
+  if (data.product_kind !== undefined && !["health", "life"].includes(String(data.product_kind))) throw new ContractError();
+  return { id, product_kind: data.product_kind === "life" ? "life" : "health",
+    ...(data.product_kind === "life" ? { product_uin: text(data.product_uin, 80), wording_version: text(data.wording_version, 100), selected_option: text(data.selected_option, 150) } : {}), name: text(data.name, 100), employer: data.employer, revision: data.revision as number,
     documents: data.documents.map(value => document(value, id)),
     members: data.members.map(value => { const member = object(value); return {
       id: identifier(member.id), name: text(member.name, 80), details: object(member.details),
@@ -110,10 +113,30 @@ export async function privateRequest(path: string, body?: unknown, signal?: Abor
     signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(45_000)]),
     headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data: unknown = await response.json();
+  const isJson = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json";
+  let data: unknown = null;
+  if (isJson) {
+    try { data = await response.json(); } catch { data = null; }
+  }
   if (!response.ok) {
-    const detail = object(data).detail;
-    throw new Error(typeof detail === "string" ? detail : "This private-policy request could not be completed.");
+    if (data && typeof data === "object" && !Array.isArray(data) && "detail" in data && typeof data.detail === "string" && data.detail.trim()) {
+      throw new Error(data.detail);
+    }
+    const statusMessages: Record<number, string> = {
+      401: "Sign in to use private policy documents.",
+      403: "You do not have permission for this private-policy action.",
+      404: "This private policy or document could not be found.",
+      409: "This private policy changed concurrently. Refresh before retrying.",
+      413: "This upload is too large. Choose a PDF no larger than 4 MiB.",
+      422: "Check the private-policy details and retry.",
+      429: "Document processing is busy. Retry shortly.",
+      502: "Private policy storage is temporarily unreachable. Retry in a moment.",
+      504: "The private-policy request timed out. Refresh before retrying.",
+    };
+    throw new Error(statusMessages[response.status] ?? "This private-policy request could not be completed. Refresh and try again.");
+  }
+  if (!isJson || data === null) {
+    throw new Error("The private-policy service returned an unexpected response. Refresh and try again.");
   }
   return data;
 }
@@ -124,9 +147,9 @@ export async function loadPrivatePolicies(signal?: AbortSignal) {
   return data.policies.map(privatePolicy);
 }
 
-export async function createPrivatePolicy(name: string, employer: boolean, key: string, signal?: AbortSignal) {
+export async function createPrivatePolicy(name: string, employer: boolean, key: string, signal?: AbortSignal, product?: { product_kind: "life"; product_uin: string; wording_version: string; selected_option: string }) {
   return privatePolicy(await privateRequest("customer-policies", {
-    name, employer, request_key: identifier(key), document_consent_version: "private-documents-2026-12-02",
+    name, employer, request_key: identifier(key), ...product, document_consent_version: product ? "private-life-documents-2026-12-25" : "private-documents-2026-12-02",
   }, signal));
 }
 

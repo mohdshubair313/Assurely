@@ -256,10 +256,19 @@ R = TypeVar("R")
 
 def rate_limited(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
     """Decorator for llm_call to enforce rate limiting by session_id."""
+    import inspect
+
+    signature = inspect.signature(func)
 
     @functools.wraps(func)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         session_id = kwargs.get("session_id")
+        if session_id is None:
+            try:
+                bound = signature.bind_partial(*args, **kwargs)
+                session_id = bound.arguments.get("session_id")
+            except TypeError:
+                session_id = None
         limiter = get_rate_limiter()
 
         if isinstance(session_id, str) and session_id:

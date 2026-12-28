@@ -1,20 +1,27 @@
 "use client";
 
-import { useRef } from "react";
 import Link from "next/link";
-import Glyph from "@/components/ui/Glyph";
+import {
+  ArrowRightIcon,
+  AssurelyIcon,
+  ExternalLinkIcon,
+  FileClauseIcon,
+  GithubIcon,
+  SearchLensIcon,
+  SparkBeaconIcon,
+  type AssurelyIconName,
+} from "@/components/brand/AssurelyIcons";
+import { GITHUB_URL } from "@/lib/site-config";
 import { Button, ButtonLabel } from "@/components/createui/button";
-import { Badge } from "@/components/createui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/createui/tabs";
-import { InlineAlert, InlineAlertIcon, InlineAlertContent, InlineAlertHeading, InlineAlertTitle, InlineAlertDescription } from "@/components/createui/inline-alert";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/createui/accordion";
+import { HandLoop, HandUnderline, TextHighlight } from "@/components/ui/EditorialText";
+import { POLICY_GUIDES } from "@/lib/guides";
+import ArchitectureShowcase from "./ArchitectureShowcase";
 import LandingMotion from "./LandingMotion";
-import CoverageObservatory from "./CoverageObservatory";
-import ReflectiveSurface from "./ReflectiveSurface";
 import styles from "./LandingExperience.module.css";
-import { Folder } from "@/components/rareui/folder-component";
 
-const terms = [
+const terms: { id: string; title: string; icon: AssurelyIconName; question: string; intro: string; checks: string[] }[] = [
   { id: "room", title: "Room rent", icon: "heart", question: "What happens if I choose a different room?", intro: "Start with the room-category clause. Then follow any linked conditions before drawing a conclusion.", checks: ["Allowed room categories", "Any daily limit", "Related deduction clauses"] },
   { id: "waiting", title: "Waiting periods", icon: "clock", question: "When would each part of my cover begin?", intro: "Look for separate clauses rather than assuming that every benefit starts on the same date.", checks: ["Initial waiting-period wording", "Specific-condition clauses", "Declared-condition requirements"] },
   { id: "copay", title: "Co-payment", icon: "compare", question: "What share would I need to pay?", intro: "Ask which situations trigger a co-payment and where the calculation is documented.", checks: ["When the clause applies", "The documented calculation", "Exceptions and conditions"] },
@@ -22,69 +29,266 @@ const terms = [
   { id: "daycare", title: "Day-care", icon: "file", question: "Which procedures should I check?", intro: "Find the relevant wording for the treatment in question, including its conditions and exclusions.", checks: ["Treatment-specific wording", "Admission requirements", "Applicable exclusions"] },
   { id: "conditions", title: "Existing conditions", icon: "heart", question: "How should I disclose my health history?", intro: "Keep your disclosures and application questions together. Ask for a review when the wording is unclear.", checks: ["Disclosure questions", "Relevant policy clauses", "Questions for an advisor"] },
 ];
-const comparisonLenses = [
-  { label: "Your needs", detail: "Health history, household and budget", icon: "heart" },
-  { label: "Policy conditions", detail: "Limits, waiting periods and exclusions", icon: "file" },
-  { label: "Evidence", detail: "The wording behind each explanation", icon: "search" },
-];
-const questions = [
-  { title: "Can this preview verify a policy?", answer: "No. These interactive examples explain what to look for. No policy document is connected here, so no policy-specific answer or figure is verified." },
-  { title: "What if I need an advisor?", answer: "You can identify questions that need a human review. This landing-page preview does not send an advisor request; the live handoff needs a configured advisor destination." },
-  { title: "Which insurance can I explore?", answer: "This version focuses on health insurance. Start with your needs, then examine the policy wording and its conditions before deciding." },
-];
 
-function EvidenceFolio() {
-  const folio = useRef<HTMLDivElement>(null);
-  return <div className={styles.folioStage} aria-hidden="true" onPointerMove={(event) => {
-    if (!folio.current || event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - box.left) / box.width - 0.5) * 10;
-    const y = ((event.clientY - box.top) / box.height - 0.5) * -8;
-    folio.current.style.transform = `rotateX(${y}deg) rotateY(${x}deg)`;
-  }} onPointerLeave={() => { if (folio.current) folio.current.style.transform = "rotateX(0deg) rotateY(0deg)"; }}>
-    <div className={styles.orbitRing} /><div className={styles.orbitRingTwo} />
-    <div className={styles.evidenceRail}><span>01 / DOCUMENT</span><span>02 / CLAUSE</span><span>03 / VERIFICATION</span></div><span className={styles.folioStar}>✦</span>
-    <div className={styles.folio} ref={folio}>
-      <div className={styles.backSheet}><span>THE POLICY DOCUMENT</span><Glyph name="file" size={36} /><div className={styles.paperLines} /></div>
-      <div className={styles.middleSheet}><span>THE SOURCE CLAUSE</span><div className={styles.paperLines} /><div className={styles.highlightLine} /></div>
-      <div className={styles.frontSheet}><div className={styles.folioHead}><Glyph name="shield" size={26} /><span>ASSURELY<br />EVIDENCE FILE</span></div><p>A clearer picture.<br /><em>One source at a time.</em></p><div className={styles.folioDivider} /><div className={styles.folioStatus}><span>SOURCE</span><strong>Not supplied</strong><span>LAST VERIFIED</span><strong>Not yet verified</strong></div><span className={styles.folioSeal}>A</span></div>
-    </div>
-    <span className={styles.folioNote}>A visual preview, not a verified policy.</span>
-  </div>;
-}
+const SCENARIOS = [
+  {
+    id: "room-rent",
+    tag: "Hospitalization",
+    quote: "“The room was slightly above the plan category — does deduction scale the surgeon fee too?”",
+    href: "/guides/room-rent-deduction",
+    linkLabel: "Room-rent guide",
+  },
+  {
+    id: "parents-ped",
+    tag: "Family renewal",
+    quote: "“Our parents declared a condition two renewals ago — which date drives the waiting clock?”",
+    href: "/guides/waiting-periods",
+    linkLabel: "Waiting periods guide",
+  },
+  {
+    id: "portability",
+    tag: "Switching insurers",
+    quote: "“If we port before renewal, does continuity credit carry over automatically in writing?”",
+    href: "/guides/portability",
+    linkLabel: "Portability guide",
+  },
+] as const;
+
+const questions = [
+  {
+    title: "Can this preview verify a policy?",
+    answer: "No. These interactive examples explain what to look for. No policy document is connected here, so no policy-specific answer or figure is verified.",
+  },
+  {
+    title: "How does Assurely handle numbers, limits, and clause wording?",
+    answer: "Anything with a single factual answer — eligibility, exclusions, sum-insured limits, premium figures, and effective dates — comes from deterministic policy-term lookups. Retrieval is used strictly to explain clause wording alongside a source and last-verified date.",
+  },
+  {
+    title: "What if I need a human advisor?",
+    answer: "You can identify questions that need human review inside the workspace. Escalation gates delivery of sensitive answers while keeping the full evidence report visible for advisor sign-off.",
+  },
+  {
+    title: "Which insurance can I explore right now?",
+    answer: "This release focuses on health insurance in India. Every comparison uses need-fit framing rather than promotional scores — start with your needs, then examine the policy wording and its conditions.",
+  },
+  {
+    title: "Does signing in grant data or voice consent?",
+    answer: "No. Account sign-in only opens your private workspace. Processing health details, storing policy documents, saving profiles, and enabling the voice guide each require separate explicit consent switches.",
+  },
+  {
+    title: "Is Assurely open source? How can I contribute?",
+    answer: "Yes. You can inspect the repository, open issues, or submit improvements on GitHub at github.com/mohdshubair313/assurely.",
+  },
+];
 
 export default function LandingExperience() {
-  return <LandingMotion className={styles.landing}>
-    <CoverageObservatory />
+  return (
+    <LandingMotion className={styles.landing}>
+      {/* Act 2: Open editorial Policy Decoder immediately below the hero */}
+      <section className={styles.decoder} id="policy-decoder" aria-labelledby="decoder-heading">
+        <div className={styles.decoderHeader} data-reveal>
+          <div>
+            <p className={styles.kicker}>
+              <span aria-hidden="true" />
+              Policy decoder · Fictional sample
+            </p>
+            <h2 className={styles.heading} id="decoder-heading">
+              Small clauses. <HandLoop tone="gold"><em>Questions</em></HandLoop> worth asking.
+            </h2>
+          </div>
+          <p className={styles.lede}>
+            Pick any term below to see the exact wording to inspect first — no sign-in needed.
+          </p>
+        </div>
 
-    <section className={styles.decoder} id="policy-decoder" aria-labelledby="decoder-heading">
-      <div className={styles.decoderHeader} data-reveal><div><p className={styles.kicker}><span /> THE POLICY DECODER</p><h2 className={styles.heading} id="decoder-heading">Small clauses.<br /><em>Questions worth asking.</em></h2></div><div className={styles.decoderSide}><p className={styles.lede}>Explore the details behind the headline.<br />Choose a term to open its question file.</p><div className={styles.folderPreview}><Folder color="blue" size="sm" /><span>OPEN A SAMPLE POLICY FILE</span></div></div></div>
-      <ReflectiveSurface className={styles.decoderPanel}>
-        <div className={styles.decoderBar}><span><Glyph name="folder" size={18} /> YOUR COVER, UNDERSTOOD</span><Badge variant="warning" appearance="soft" size="md" shape="pill">Interactive preview</Badge></div>
-        <Tabs defaultValue="room" size="md" activationMode="manual">
-          <TabsList aria-label="Policy details to explore">{terms.map((term) => <TabsTrigger value={term.id} key={term.id} leading={<Glyph name={term.icon} size={18} />}>{term.title}</TabsTrigger>)}</TabsList>
-          <p className={styles.tabHint}>Six details to explore. Scroll the tabs to see them all.</p>
-          {terms.map((term, index) => <TabsContent value={term.id} key={term.id}><div className={styles.termContent}><div className={styles.termQuestion}><p className={styles.fileNumber}>QUESTION FILE / {String(index + 1).padStart(2, "0")}</p><h3>{term.question}</h3><p>{term.intro}</p><Badge variant="neutral" appearance="outline" size="sm" shape="pill" leading={<Glyph name="file" size={13} />}>Policy wording required</Badge></div><div className={styles.inspection}><p className={styles.fileNumber}>WHAT TO LOOK FOR</p><ul>{term.checks.map((check, i) => <li key={check}><span>{String(i + 1).padStart(2, "0")}</span>{check}<Glyph name="search" size={17} /></li>)}</ul><div className={styles.sourceState}><span>Source <strong>Not supplied</strong></span><span>Last verified <strong>Not yet verified</strong></span></div></div></div></TabsContent>)}
+        <Tabs defaultValue="room" size="md" activationMode="manual" className={styles.decoderTabs}>
+          <TabsList aria-label="Policy details to explore" className={styles.decoderTabList}>
+            {terms.map((term) => (
+              <TabsTrigger
+                value={term.id}
+                key={term.id}
+                leading={<AssurelyIcon name={term.icon} size={16} accent="sky" />}
+              >
+                {term.title}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          {terms.map((term, index) => (
+            <TabsContent value={term.id} key={term.id}>
+              <div className={styles.termContent}>
+                <div className={styles.termQuestion}>
+                  <p className={styles.fileNumber}>
+                    Clause {String(index + 1).padStart(2, "0")} · Policy wording required
+                  </p>
+                  <h3>{term.question}</h3>
+                  <p className={styles.termIntro}>{term.intro}</p>
+                  <div className={styles.sampleActions}>
+                    <Link href="/workspace" prefetch={false} className={styles.inlinePrimary}>
+                      Check your own PDF
+                      <ArrowRightIcon size={15} aria-hidden="true" />
+                    </Link>
+                    <Link href="/voice-demo" prefetch={false} className={styles.voiceInlineLink}>
+                      Preview Sanjay voice guide →
+                    </Link>
+                  </div>
+                </div>
+
+                <div className={styles.inspection}>
+                  <p className={styles.fileNumber}>What to inspect first</p>
+                  <ul>
+                    {term.checks.map((check, i) => (
+                      <li key={check}>
+                        <span>{String(i + 1).padStart(2, "0")}</span>
+                        <strong>{check}</strong>
+                        <SearchLensIcon size={16} accent="sky" aria-hidden="true" />
+                      </li>
+                    ))}
+                  </ul>
+                  <div className={styles.sourceState}>
+                    <span>
+                      <FileClauseIcon size={13} aria-hidden="true" />
+                      Source: <strong>Not supplied</strong>
+                    </span>
+                    <span>
+                      Verified: <strong>Pending upload</strong>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </TabsContent>
+          ))}
         </Tabs>
-      </ReflectiveSurface>
-    </section>
+      </section>
 
-    <section className={styles.claimSection} id="what-we-compare" aria-labelledby="claim-heading">
-      <div className={styles.claimCopy} data-reveal><p className={styles.kicker}><span /> WHAT WE COMPARE</p><h2 className={styles.heading} id="claim-heading">“It’s all covered.”<br /><em>Let’s look closer.</em></h2><p className={styles.lede}>Keep the statement. Find the clause.<br />Make space for what still needs checking.</p><ol className={styles.comparisonLenses}>{comparisonLenses.map((lens, i) => <li key={lens.label}><span className={styles.lensNumber}>{String(i + 1).padStart(2, "0")}</span><Glyph name={lens.icon} size={20} /><div><strong>{lens.label}</strong><p>{lens.detail}</p></div></li>)}</ol><div className={styles.claimFootnote}><Glyph name="file" size={18} /><p>A statement alone is not evidence.<br />The wording comes first.</p></div></div>
-      <ReflectiveSurface className={styles.claimCard}>
-        <Badge variant="primary" appearance="soft" size="md" shape="pill" leading={<Glyph name="search" size={15} />}>Statement explorer</Badge>
-        <h3>What did they tell you?</h3>
-        <p>Bring the statement to a private case. Sign in and choose your processing consent before sharing health details.</p>
-        <Button asChild variant="primary" appearance="solid" size="xl" shape="pill"><Link href="/workspace" prefetch={false}><ButtonLabel>Open a private statement case</ButtonLabel><Glyph name="arrow" size={18} /></Link></Button>
-        <div className={styles.claimResponse}><InlineAlert variant="neutral" appearance="default" layout="vertical"><InlineAlertIcon><Glyph name="file" size={20} /></InlineAlertIcon><InlineAlertContent><InlineAlertHeading><InlineAlertTitle>Evidence before an answer</InlineAlertTitle><InlineAlertDescription className="line-clamp-none">Policy-specific conclusions require sourced evidence and the report release checks. Signing in does not grant insurance consent.</InlineAlertDescription></InlineAlertHeading></InlineAlertContent></InlineAlert></div>
-      </ReflectiveSurface>
-    </section>
+      {/* Act 3: Single dramatic full-bleed dark band (Architecture Orbit + Workspace Preview + Audit Trail) */}
+      <ArchitectureShowcase />
 
-    <section className={styles.trust} id="trust" aria-labelledby="trust-heading">
-      <div className={styles.trustCopy} data-reveal><p className={styles.kicker}><span /> THE AUDIT TRAIL</p><h2 className={styles.heading} id="trust-heading">Clarity should<br /><em>leave a trail.</em></h2><p className={styles.lede}>A useful explanation lets you look behind it.<br />Keep the source, the checks and the open questions together.</p><ol className={styles.trustList}><li><Glyph name="file" size={19} /><div><strong>The document</strong><span>The policy wording that needs checking.</span></div></li><li><Glyph name="search" size={19} /><div><strong>The clause</strong><span>The exact passage behind a policy answer.</span></div></li><li><Glyph name="clock" size={19} /><div><strong>The verification date</strong><span>When the information was checked, or that it remains unverified.</span></div></li></ol></div><EvidenceFolio />
-    </section>
+      {/* Act 4: Open editorial Clause Reading Room index (zero outer box clutter) */}
+      <section className={styles.guidesSection} id="what-we-compare" aria-labelledby="guides-teaser-heading">
+        <div className={styles.guidesHead} data-reveal>
+          <div>
+            <p className={styles.kicker}>
+              <span aria-hidden="true" />
+              Clause reading room
+            </p>
+            <h2 className={styles.heading} id="guides-teaser-heading">
+              Learn the clauses <HandUnderline tone="gold"><em>before</em></HandUnderline> you need them.
+            </h2>
+          </div>
+          <Link href="/guides" className={styles.guidesAllLink}>
+            All guides
+            <ArrowRightIcon size={15} aria-hidden="true" />
+          </Link>
+        </div>
 
-    <section className={styles.faq} id="faq" aria-labelledby="faq-heading"><div data-reveal><p className={styles.kicker}><span /> BEFORE YOU SET OFF</p><h2 className={styles.heading} id="faq-heading">A little more<br /><em>clarity.</em></h2><p className={styles.lede}>A few things to know about this preview.</p></div><div className={styles.faqContent} data-reveal><p className={styles.faqLabel}>THE SHORT ANSWERS / 03</p><Accordion type="single" collapsible appearance="ghost-underline">{questions.map((question, i) => <AccordionItem key={question.title} value={`question-${i}`}><AccordionTrigger><span className={styles.faqQuestion}><span className={styles.faqNumber} aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>{question.title}</span></AccordionTrigger><AccordionContent>{question.answer}</AccordionContent></AccordionItem>)}</Accordion></div></section>
-    <section className={styles.departure} aria-labelledby="departure-heading" data-reveal><span className={styles.departureStar} aria-hidden="true">✦</span><p className={styles.kicker}>YOUR NEXT CHAPTER</p><h2 className={styles.heading} id="departure-heading">A little less uncertainty.<br /><em>A clearer next step.</em></h2><p>Start with what matters to you.</p><Button asChild variant="primary" appearance="solid" size="xl" shape="pill"><Link href="/workspace" prefetch={false}><ButtonLabel>Find my cover</ButtonLabel><Glyph name="arrow" size={18} /></Link></Button><span className={styles.departureNote}>Health insurance. At your own pace.</span></section>
-  </LandingMotion>;
+        <div className={styles.guidesList} data-reveal>
+          {POLICY_GUIDES.map((guide, index) => (
+            <Link key={guide.slug} href={`/guides/${guide.slug}`} className={styles.guideRow}>
+              <span className={styles.guideIndex}>{String(index + 1).padStart(2, "0")}</span>
+              <div className={styles.guideRowCopy}>
+                <h3>{guide.shortTitle}</h3>
+                <p>{guide.summary}</p>
+              </div>
+              <span className={styles.guideRowMeta}>
+                {guide.readTime}
+                <ArrowRightIcon size={15} aria-hidden="true" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Act 5: Calm 3-column illustrative household scenarios (top rule only, no card soup) */}
+      <section className={styles.scenariosSection} aria-labelledby="scenarios-heading">
+        <div className={styles.scenariosHead}>
+          <p className={styles.kicker}>
+            <span aria-hidden="true" />
+            Illustrative scenarios · Not customer reviews
+          </p>
+          <h2 className={styles.subHeading} id="scenarios-heading">
+            Questions Indian families actually run into.
+          </h2>
+        </div>
+
+        <div className={styles.scenariosGrid}>
+          {SCENARIOS.map((item) => (
+            <article key={item.id} className={styles.scenarioItem}>
+              <span className={styles.scenarioTag}>
+                <SparkBeaconIcon size={12} accent="gold" aria-hidden="true" />
+                {item.tag}
+              </span>
+              <blockquote>{item.quote}</blockquote>
+              <Link href={item.href} prefetch={false} className={styles.scenarioLink}>
+                {item.linkLabel}
+                <ArrowRightIcon size={13} aria-hidden="true" />
+              </Link>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Act 6: Open two-column FAQ + Serene Closing Band */}
+      <section className={styles.faq} id="faq" aria-labelledby="faq-heading">
+        <div data-reveal>
+          <p className={styles.kicker}>
+            <span aria-hidden="true" />
+            Common questions
+          </p>
+          <h2 className={styles.heading} id="faq-heading">
+            A little more <TextHighlight tone="gold"><em>clarity.</em></TextHighlight>
+          </h2>
+          <p className={styles.lede}>
+            How Assurely verifies evidence, respects explicit consent, and stays open source.
+          </p>
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={styles.ossStrip}>
+            <GithubIcon size={16} accent="gold" animated />
+            <span>Contribute on GitHub</span>
+            <ExternalLinkIcon size={13} aria-hidden="true" />
+          </a>
+        </div>
+
+        <div className={styles.faqContent} data-reveal>
+          <Accordion type="single" collapsible appearance="ghost-underline">
+            {questions.map((question, i) => (
+              <AccordionItem key={question.title} value={`question-${i}`}>
+                <AccordionTrigger>
+                  <span className={styles.faqQuestion}>
+                    <span className={styles.faqNumber} aria-hidden="true">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    {question.title}
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>{question.answer}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
+      </section>
+
+      <section className={styles.departure} aria-labelledby="departure-heading" data-reveal>
+        <div className={styles.departureInner}>
+          <span className={styles.departureStar} aria-hidden="true">
+            <SparkBeaconIcon size={22} accent="gold" animated />
+          </span>
+          <h2 className={styles.heading} id="departure-heading">
+            Ready to check <em>your own policy?</em>
+          </h2>
+          <p>Sign in to open a private case. Voice orientation with Sanjay stays optional.</p>
+          <div className={styles.departureActions}>
+            <Button asChild variant="primary" appearance="solid" size="xl" shape="pill">
+              <Link href="/workspace" prefetch={false}>
+                <ButtonLabel>Open workspace</ButtonLabel>
+                <ArrowRightIcon size={18} />
+              </Link>
+            </Button>
+            <Link href="/how-it-works" className={styles.departureLink}>
+              See how it works
+            </Link>
+          </div>
+        </div>
+      </section>
+    </LandingMotion>
+  );
 }

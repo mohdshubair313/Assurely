@@ -1,11 +1,19 @@
-import TopNav from "@/components/marketing/TopNav";
+import type { Metadata } from "next";
 import ProductNav from "@/components/product/ProductNav";
-import { accessToken } from "@/lib/server-session";
+import { accessToken, workspaceAccountId } from "@/lib/server-session";
 import Link from "next/link";
 import styles from "./Recovery.module.css";
 import { redirect } from "next/navigation";
 import AccountBoundary from "@/components/auth/AccountBoundary";
+import { buildPageMetadata } from "@/lib/seo";
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = buildPageMetadata({
+  title: "Private Workspace",
+  description:
+    "Private, consent-gated workspace for health insurance policy clarity, clause inspection, and advisor review preparation.",
+  path: "/workspace",
+  noIndex: true,
+});
 export default async function ProductLayout({ children }: { children: React.ReactNode }) {
   let token: string | undefined;
   try { token = await accessToken(); }
@@ -22,5 +30,6 @@ export default async function ProductLayout({ children }: { children: React.Reac
     </main>;
   }
   if (!token) redirect("/sign-in");
-  return <AccountBoundary><div className="reference-site product-site"><TopNav /><ProductNav /><main>{children}</main></div></AccountBoundary>;
+  const accountId = await workspaceAccountId(token);
+  return <AccountBoundary accountId={accountId}><div className="reference-site product-site"><ProductNav /><main>{children}</main></div></AccountBoundary>;
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
-import { RiSearchLine, RiShieldCheckLine } from "@create-ui/assets/icons";
+import AssurelyMark from "@/components/brand/AssurelyMark";
+import { SearchLensIcon, ShieldCheckIcon } from "@/components/brand/AssurelyIcons";
+import { AnswerBlock, ApprovalGateCard } from "@/components/ui/AffectUI";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/createui/accordion";
-import { Badge } from "@/components/createui/badge";
 import { Button, ButtonLabel } from "@/components/createui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/createui/field";
 import { InlineAlert, InlineAlertContent, InlineAlertDescription } from "@/components/createui/inline-alert";
@@ -57,22 +57,22 @@ export default function Advisor() {
 
   return (
     <section className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <Badge variant="primary" appearance="soft" size="sm" shape="pill">
-            INDEPENDENT REVIEW
-          </Badge>
-          <h1>Advisor workspace.</h1>
-          <p>
-            Review the exact report and scenario before recording a decision. Access requires an authorized advisor account.
-          </p>
-        </div>
-        <Button asChild variant="neutral-light" appearance="outline" size="md">
-          <Link href="/sign-in">
-            <ButtonLabel>Sign in</ButtonLabel>
-          </Link>
-        </Button>
-      </header>
+      <div className={styles.heroBand}>
+        <div className={styles.heroBackdrop} aria-hidden="true" />
+        <header className={styles.header}>
+          <div className={styles.heroIntro}>
+            <div className={styles.eyebrow}>
+              <AssurelyMark size={18} variant="light" animated />
+              <span className={styles.eyebrowRule} aria-hidden="true" />
+              <span>Independent Review</span>
+            </div>
+            <h1>Advisor workspace</h1>
+            <p>
+              Review the exact report and scenario before recording a decision. Access requires an authorized advisor account.
+            </p>
+          </div>
+        </header>
+      </div>
 
       <div className={styles.panel}>
         <PrivatePolicyReviewPanel />
@@ -100,6 +100,7 @@ export default function Advisor() {
                 variant="primary"
                 appearance="outline"
                 size="md"
+                className="min-h-11"
                 disabled={busy || !UUID.test(session)}
                 onClick={() =>
                   void run(async ({ signal, commit }) => {
@@ -113,7 +114,7 @@ export default function Advisor() {
                   })
                 }
               >
-                <RiSearchLine />
+                <SearchLensIcon size={16} />
                 <ButtonLabel>Load current case report</ButtonLabel>
               </Button>
             </div>
@@ -136,6 +137,7 @@ export default function Advisor() {
                 variant="neutral-light"
                 appearance="outline"
                 size="md"
+                className="min-h-11"
                 disabled={busy || !DIGEST.test(digest)}
                 onClick={() =>
                   void run(async ({ signal, commit }) => {
@@ -151,22 +153,18 @@ export default function Advisor() {
           </FieldGroup>
         </div>
 
-        <div className={styles.panel}>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2>Record your decision</h2>
-            {review && (
-              <Badge variant="info" appearance="soft" size="sm" shape="pill">
-                {review.review_status} · Rev {review.revision}
-              </Badge>
-            )}
-          </div>
-          <p className="text-body-sm text-placeholder">
-            {review
+        <ApprovalGateCard
+          tone={review ? "verified" : "advisory"}
+          badge={review ? `${review.review_status} · Rev ${review.revision}` : "Human-in-the-loop gate"}
+          title="Record your decision"
+          description={
+            review
               ? `Review status: ${review.review_status} · Revision ${review.revision}`
-              : "Load a report before making a decision."}
-          </p>
-
-          <FieldGroup className="mt-4">
+              : "Load an authorized report on the left to reveal decision controls."
+          }
+        >
+          {review && (
+          <FieldGroup>
             <Field size="md">
               <FieldLabel htmlFor="review-reason">Review reason</FieldLabel>
               <Input
@@ -196,16 +194,18 @@ export default function Advisor() {
                 variant="primary"
                 appearance="solid"
                 size="md"
+                className="min-h-11"
                 disabled={busy || !review || !reason.trim() || !expiry}
                 onClick={() => void run(({ signal, commit }) => decide("approve", signal, commit))}
               >
-                <RiShieldCheckLine />
+                <ShieldCheckIcon size={16} accent="gold" />
                 <ButtonLabel>Approve reviewed report</ButtonLabel>
               </Button>
               <Button
                 variant="danger"
                 appearance="outline"
                 size="md"
+                className="min-h-11"
                 disabled={busy || !review || !reason.trim()}
                 onClick={() => void run(({ signal, commit }) => decide("revoke", signal, commit))}
               >
@@ -213,7 +213,8 @@ export default function Advisor() {
               </Button>
             </div>
           </FieldGroup>
-        </div>
+          )}
+        </ApprovalGateCard>
       </div>
 
       {error && (
@@ -236,14 +237,20 @@ export default function Advisor() {
           <h2>Exact report under review</h2>
           <div className="mt-4 flex flex-col gap-3">
             {review.report.sentences?.map((sentence, index) => (
-              <div key={index} className={styles.claim}>
-                <p className="text-body-sm text-strongest">{sentence.text}</p>
-                <div className="mt-2 flex flex-col gap-2">
-                  {sentence.citations.map((c, i) => (
-                    <EvidenceSources key={i} citation={c} />
-                  ))}
-                </div>
-              </div>
+              <AnswerBlock
+                key={index}
+                status="verified"
+                label={`Statement ${String(index + 1).padStart(2, "0")}`}
+                citations={
+                  <div className="flex w-full flex-col gap-2">
+                    {sentence.citations.map((c, i) => (
+                      <EvidenceSources key={i} citation={c} />
+                    ))}
+                  </div>
+                }
+              >
+                <p className="text-body-sm">{sentence.text}</p>
+              </AnswerBlock>
             ))}
           </div>
           <div className="mt-4">
@@ -253,7 +260,7 @@ export default function Advisor() {
                   <span>Bound policy scenario</span>
                 </AccordionTrigger>
                 <AccordionContent>
-                  <pre className={styles.reply}>{JSON.stringify(review.scenario, null, 2)}</pre>
+                  <pre className={`${styles.reply} break-words`}>{JSON.stringify(review.scenario, null, 2)}</pre>
                 </AccordionContent>
               </AccordionItem>
             </Accordion>

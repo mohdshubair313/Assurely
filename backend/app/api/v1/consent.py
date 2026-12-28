@@ -29,7 +29,9 @@ class ConsentRequest(BaseModel):
     user_id: uuid.UUID
     scope: Literal[
         "process_comparison",
+        "process_life_policy",
         "save_profile",
+        "save_scenario_history",
         "receive_updates",
         "voice_demo",
         "voice_microphone",
@@ -64,9 +66,15 @@ async def update_consent(
     require_matching_user_id(authenticated_user_id, req.user_id)
     clerk = get_settings().auth_provider == "clerk"
     voice_scope = req.scope.startswith("voice_")
+    versioned_scope = voice_scope or req.scope in {
+        "process_life_policy",
+        "save_scenario_history",
+    }
     current_version = purpose_version(req.scope)
-    version = current_version if clerk or voice_scope else (req.purpose_version or "legacy-v0")
-    if (clerk or voice_scope) and req.action == "grant" and req.purpose_version != current_version:
+    version = current_version if clerk or versioned_scope else (req.purpose_version or "legacy-v0")
+    if (clerk or versioned_scope) and req.action == "grant" and (
+        req.purpose_version != current_version
+    ):
         raise HTTPException(422, "Read and accept the current consent purpose before granting.")
     now = datetime.now(UTC)
     async with AsyncSessionLocal() as db:
@@ -82,9 +90,14 @@ async def update_consent(
 
         if voice_scope:
             voice_entitlement = await VoiceSessionService.lock_entitlement(db, req.user_id)
+        if req.scope == "save_scenario_history":
+            from app.db.scenario_history_store import lock_head, tables_available
+
+            if await tables_available(db):
+                await lock_head(db, req.user_id, now)
         if req.action == "grant":
             # Keep previous receipts; replace an old active version rather than relabel it.
-            if clerk:
+            if clerk or req.scope in {"process_life_policy", "save_scenario_history"}:
                 await db.execute(
                     update(ConsentRecord)
                     .where(
@@ -117,6 +130,10 @@ async def update_consent(
                 await db.execute(
                     delete(UserProfileMemory).where(UserProfileMemory.user_id == req.user_id)
                 )
+            if req.scope == "save_scenario_history":
+                from app.db.scenario_history_store import revoke_owner_snapshots_locked
+
+                await revoke_owner_snapshots_locked(db, req.user_id, now)
             if req.scope == "voice_summary" and await db.scalar(
                 text("SELECT to_regclass('voice_recaps') IS NOT NULL")
             ):

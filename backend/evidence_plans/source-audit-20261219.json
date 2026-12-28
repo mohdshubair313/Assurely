@@ -1,0 +1,97 @@
+{
+  "purpose": "source evidence for independent review",
+  "production_approved": false,
+  "sources": [
+    {
+      "product": "hdfc_optima_secure",
+      "source_id": "wording",
+      "url": "https://customer-portal-assets.hdfcergo.com/documents/PolicyWordings_myOptimaSecure-76673175551.pdf",
+      "retrieved_on": "2026-12-19",
+      "sha256": "195eb0499db969c6789472e7f87ef1c72da110e2a8c7761ecb5add378fe964c1",
+      "previous_sha256": "195eb0499db969c6789472e7f87ef1c72da110e2a8c7761ecb5add378fe964c1",
+      "matches_archive": true,
+      "page_count": 69,
+      "review_status": "pending_independent_review",
+      "approved_for_import": false,
+      "file": "hdfc_optima_secure-wording.pdf"
+    },
+    {
+      "product": "hdfc_optima_secure",
+      "source_id": "prospectus",
+      "url": "https://customer-portal-assets.hdfcergo.com/documents/Prospectus_myOptimaSecure-81493430264.pdf",
+      "retrieved_on": "2026-12-19",
+      "sha256": "ff924d405c28e256fada87ce0bfc0b63816f06e87e2d9e9fdd91e115f4a01d32",
+      "previous_sha256": "ff924d405c28e256fada87ce0bfc0b63816f06e87e2d9e9fdd91e115f4a01d32",
+      "matches_archive": true,
+      "page_count": 291,
+      "review_status": "pending_independent_review",
+      "approved_for_import": false,
+      "file": "hdfc_optima_secure-prospectus.pdf"
+    },
+    {
+      "product": "care_supreme",
+      "source_id": "wording",
+      "url": "https://cms.careinsurance.com/cms/public/uploads/download_center/care-supreme---policy-terms-%26-conditions-%28effective-from-29-april-2026%29.pdf",
+      "retrieved_on": "2026-12-19",
+      "sha256": "aadba8adb9fd506d887587152eb28f99b10f701d7ab6dc94a29ca8628cb09826",
+      "previous_sha256": "1f7647762f6c9654de6b4e28fbcb9e5f612c19c9c8756883f809176e539e01b6",
+      "matches_archive": false,
+      "page_count": 83,
+      "review_status": "pending_independent_review",
+      "approved_for_import": false,
+      "file": "care_supreme-wording.pdf"
+    },
+    {
+      "product": "care_supreme",
+      "source_id": "prospectus",
+      "url": "https://cms.careinsurance.com/cms/public/uploads/download_center/care-supreme---prospectus-cum-sales-literature.pdf",
+      "retrieved_on": "2026-12-19",
+      "sha256": "e40f803c17ca08c3f47455e690cd0895f05bdbda64027d92fb20d0ef58c0c7a1",
+      "previous_sha256": "b827030031d9efdc448781069f04e30c0e13c37e962f98031cfa6e046a40d90b",
+      "matches_archive": false,
+      "page_count": 39,
+      "review_status": "pending_independent_review",
+      "approved_for_import": false,
+      "file": "care_supreme-prospectus.pdf"
+    },
+    {
+      "product": "care_supreme",
+      "source_id": "revision_rationale",
+      "url": "https://selfcare.careinsurance.com/data/Care%20Supreme%20-%20Rationale%20for%20Premium%20change.pdf",
+      "retrieved_on": "2026-12-19",
+      "sha256": "d3aae5e81dba25b88c00b6563c60ac5e8a576a1b4c02ac4b03ad857618da1ffb",
+      "previous_sha256": "d3aae5e81dba25b88c00b6563c60ac5e8a576a1b4c02ac4b03ad857618da1ffb",
+      "matches_archive": true,
+      "page_count": 1,
+      "review_status": "pending_independent_review",
+      "approved_for_import": false,
+      "file": "care_supreme-revision_rationale.pdf"
+    },
+    {
+      "product": "star",
+      "source_id": "wording",
+      "url": "https://d28c6jni2fmamz.cloudfront.net/Policy_Star_Comprehensive_Insurance_Policy_V_21_3a414ab104.pdf",
+      "retrieved_on": "2026-12-19",
+      "sha256": "b1dbe8fb78646f75566d47c32b7ebfa27c4071941c8f548224c461ee35a8021f",
+      "previous_sha256": "b1dbe8fb78646f75566d47c32b7ebfa27c4071941c8f548224c461ee35a8021f",
+      "matches_archive": true,
+      "page_count": 48,
+      "review_status": "pending_independent_review",
+      "approved_for_import": false,
+      "file": "star-wording.pdf"
+    },
+    {
+      "product": "star",
+      "source_id": "prospectus",
+      "url": "https://d28c6jni2fmamz.cloudfront.net/Prospectus_Star_Comprehensive_Insurance_Policy_V_12_dc6058c95e.pdf",
+      "retrieved_on": "2026-12-19",
+      "sha256": "0404693147bd5202e28e39bfdb8fcc87f78e7ee6aa6a6f1032f63cbec63698e1",
+      "previous_sha256": "0404693147bd5202e28e39bfdb8fcc87f78e7ee6aa6a6f1032f63cbec63698e1",
+      "matches_archive": true,
+      "page_count": 53,
+      "review_status": "pending_independent_review",
+      "approved_for_import": false,
+      "file": "star-prospectus.pdf"
+    }
+  ]
+}

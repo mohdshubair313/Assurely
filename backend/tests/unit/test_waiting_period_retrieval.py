@@ -31,7 +31,7 @@ async def test_explicit_waiting_question_supersedes_profile_queries(
         "app.graph.nodes.health_domain_agent.retrieve_health_facts", return_value=[fact]
     ) as retrieve:
         result = await health_domain_agent_node(state)
-    retrieve.assert_called_once_with(query=question, top_k=2)
+    retrieve.assert_called_once_with(query=question, top_k=2, scope_query=question)
     assert result == {"retrieved_facts": [fact]}
 
 
@@ -47,7 +47,7 @@ async def test_waiting_request_survives_intake_only_followup() -> None:
         "app.graph.nodes.health_domain_agent.retrieve_health_facts", return_value=[]
     ) as retrieve:
         await health_domain_agent_node(state)
-    retrieve.assert_called_once_with(query=question, top_k=2)
+    retrieve.assert_called_once_with(query=question, top_k=2, scope_query=question)
 
 
 @pytest.mark.asyncio
@@ -59,7 +59,7 @@ async def test_new_question_supersedes_old_waiting_request() -> None:
     ) as retrieve:
         await health_domain_agent_node(state)
     retrieve.assert_called_once_with(
-        query="hospitalization room rent single private room restoration recharge",
+        query="Explain room rent limits.",
         top_k=2,
         scope_query="Explain room rent limits.",
     )
