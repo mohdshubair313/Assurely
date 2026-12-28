@@ -102,7 +102,7 @@ export default function VoiceCaseCompanion({
 
   return (
     <section
-      className="flex flex-col gap-4 rounded-2xl border border-[#14356c]/15 bg-static p-5 shadow-neutral-xs sm:p-6 dark:border-[#a0bcde]/20 dark:bg-[#0e2240]/85"
+      className="flex flex-col gap-4 rounded-2xl border border-[#14356c]/15 bg-static p-5 shadow-neutral-xs sm:p-6 dark:border-[#b3af8f]/22 dark:bg-[#191b1e]/92"
       aria-label="Reviewed case companion"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

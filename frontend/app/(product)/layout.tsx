@@ -31,5 +31,5 @@ export default async function ProductLayout({ children }: { children: React.Reac
   }
   if (!token) redirect("/sign-in");
   const accountId = await workspaceAccountId(token);
-  return <AccountBoundary accountId={accountId}><div className="reference-site product-site"><ProductNav /><main>{children}</main></div></AccountBoundary>;
+  return <AccountBoundary accountId={accountId}><div className="reference-site product-site"><ProductNav legacySignedIn={Boolean(accountId)} /><main>{children}</main></div></AccountBoundary>;
 }

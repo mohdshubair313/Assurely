@@ -26,7 +26,7 @@ import {
 } from "@/components/createui/inline-alert";
 import { StatusBadge } from "@/components/createui/status-badge";
 import { VoiceAudioControls } from "./VoiceAudioControls";
-import { updateConsent } from "@/lib/api-client";
+import { ApiError, updateConsent } from "@/lib/api-client";
 import { VoiceMediaController, type MediaRoom, type VoiceConnection } from "@/lib/voice/controller";
 import { createLiveKitRoom } from "@/lib/voice/livekit-room";
 import {
@@ -283,26 +283,33 @@ function VoiceWorkspace({ account: userId }: { account: string }) {
     if (!sessionId || !open || busy) return;
     const scope = new AbortController();
     let pending = false;
+    let consecutiveTransientFailures = 0;
     const timer = setInterval(() => {
       if (pending || operation.current) return;
       pending = true;
       void readDevelopment(sessionId, { signal: scope.signal })
         .then((value) => {
+          consecutiveTransientFailures = 0;
           if (scope.signal.aborted || operation.current) return;
           rememberSession(value);
           if (!value.allowed && hasActiveAudio(controller)) {
             void controller.disconnect();
           }
         })
-        .catch(() => {
-          if (!scope.signal.aborted && !operation.current) {
-            setSession((previous) => (previous ? { ...previous, allowed: false } : previous));
-            setRefreshRequired(true);
-            setNotice(
-              "The network interrupted the status check. Refresh this session before reconnecting."
-            );
-            void controller.disconnect();
+        .catch((err: unknown) => {
+          if (scope.signal.aborted || operation.current) return;
+          const explicitDenial =
+            err instanceof ApiError && [401, 403, 404].includes(err.status);
+          if (!explicitDenial && consecutiveTransientFailures < 1) {
+            consecutiveTransientFailures += 1;
+            return;
           }
+          setSession((previous) => (previous ? { ...previous, allowed: false } : previous));
+          setRefreshRequired(true);
+          setNotice(
+            "The network interrupted the status check. Refresh this session before reconnecting."
+          );
+          void controller.disconnect();
         })
         .finally(() => {
           pending = false;

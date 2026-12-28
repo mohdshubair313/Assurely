@@ -447,7 +447,7 @@ function CaseReportViewInner({
                   variant="primary"
                   appearance="outline"
                   size="md"
-                  className="min-h-11"
+                  className="min-h-11 dark:border-[#b3af8f]/35 dark:text-[#f2efe6] dark:disabled:border-[#b3af8f]/24 dark:disabled:text-[#b7b5aa]"
                   disabled={busy || autoLoading}
                   loading={pendingAction === "check-status" || autoLoading}
                   onClick={() => void refreshStatusManually()}

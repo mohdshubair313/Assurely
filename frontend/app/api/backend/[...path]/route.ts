@@ -59,6 +59,7 @@ const SAFE_UPSTREAM_ERRORS: Record<string, { code: string; detail: string; statu
   "You do not have permission to continue this session.": { code: "session_forbidden", detail: "Your account cannot continue this case.", statuses: [403] },
   "You do not have permission to access this session.": { code: "session_forbidden", detail: "Your account cannot access this case.", statuses: [403] },
   "Session not found.": { code: "session_not_found", detail: "This case could not be found.", statuses: [404] },
+  "Current report is unavailable.": { code: "report_unavailable", detail: "No report is recorded for this case yet.", statuses: [404] },
   "Current report checkpoint is unavailable.": { code: "report_checkpoint_missing", detail: "Current report checkpoint is unavailable.", statuses: [404] },
   "The user_id for an existing session cannot be changed.": { code: "session_owner_mismatch", detail: "This case is already linked to a different account.", statuses: [409] },
   "This isolated test case was already processed.": { code: "test_case_processed", detail: "This isolated test case was already processed.", statuses: [409] },
@@ -281,7 +282,12 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
   } catch (error) {
     // Log only a fixed stage and error category. Never log tokens, request bodies,
     // URLs containing case identifiers or raw provider error messages.
-    const category = error instanceof Error ? error.name : "UnknownError";
+    const category = error instanceof Error ? error.name :
+      (error && typeof error === "object" && "name" in error && typeof error.name === "string" ? error.name : "UnknownError");
+    if (category === "AbortError" && request.signal?.aborted) {
+      return NextResponse.json({ detail: "The service is unavailable. Please refresh the case status before retrying." },
+        { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
     const message = error instanceof Error ? error.message : "";
     const reason = /abortsignal|abort signal|signal/i.test(message) ? "signal" :
       /cache/i.test(message) ? "cache" : /fetch|network/i.test(message) ? "transport" : "other";

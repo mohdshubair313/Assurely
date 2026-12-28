@@ -9,7 +9,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 
 if os.environ.get("ASSURELY_PRIVATE_POLICY_BROWSER_TEST") != "1":
     raise RuntimeError("Explicit synthetic fixture flag required")
@@ -36,7 +36,7 @@ os.environ.update(
 import jwt
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -45,6 +45,7 @@ from app.api.v1 import customer_policies as api
 from app.api.v1 import identity
 from app.api.v1.customer_policy_reviews import router as reviews_router
 from app.core import security
+from app.core.security import require_authenticated_user_id
 from app.models.db.consent_record import ConsentRecord
 from app.models.db.customer_policy import (
     CustomerDocument,
@@ -98,6 +99,13 @@ app.include_router(identity.router, prefix="/v1")
 @app.get("/health")
 def health():
     return {"status": "synthetic_private_policy_fixture", "paid_calls": False, "billing": False}
+
+
+@app.get("/v1/voice/development/availability")
+def voice_development_availability(
+    _owner: Annotated[uuid.UUID, Depends(require_authenticated_user_id)],
+):
+    return {"enabled": False, "synthetic": True, "billing_enabled": False}
 
 
 async def prepare():

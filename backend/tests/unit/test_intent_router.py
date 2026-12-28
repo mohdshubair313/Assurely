@@ -125,3 +125,34 @@ async def test_graph_executes_intake_to_intent_router() -> None:
         assert final_state["intent"] == "health"
         # Deterministic calculator output present
         assert "health_cover_sizing" in final_state["calculator_outputs"]
+
+
+@pytest.mark.asyncio
+async def test_needs_intake_notes_phase1_scope_for_pure_life_prompt() -> None:
+    """Pure life-insurance prompts in general chat explain Phase 1 scope without rerouting."""
+    from app.graph.nodes.needs_intake import needs_intake_node
+
+    state = create_initial_state(
+        session_id="life-scope-note-sess",
+        user_message="I want term life insurance with death benefit cover.",
+    )
+    mock_empty_intake = LLMResult(
+        content=(
+            '{"age": null, "city_tier": null, "dependents": null, '
+            '"pre_existing_conditions": null}'
+        ),
+        provider="mock",
+        model="mock-llm",
+        total_tokens=20,
+    )
+    with patch(
+        "app.graph.nodes.needs_intake.llm_call",
+        new=AsyncMock(return_value=mock_empty_intake),
+    ):
+        updates = await needs_intake_node(state)
+
+    assert updates["missing_fields"][0] == "age"
+    reply = updates["messages"][-1]["content"]
+    assert "health insurance only" in reply.lower()
+    assert "life insurance" in reply.lower()
+    assert "share your age" in reply.lower()

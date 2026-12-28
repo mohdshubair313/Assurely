@@ -182,8 +182,8 @@ export default function IntakePage() {
               </span>
               <p>
                 <strong>Signed-in workspace only.</strong> No answers or account tokens are saved in browser storage.{" "}
-                <Link href="/sign-in" className="underline">
-                  Account access ↗
+                <Link href="/workspace" className="underline">
+                  Return to workspace ↗
                 </Link>
               </p>
             </div>

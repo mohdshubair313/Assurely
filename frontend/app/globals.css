@@ -80,6 +80,18 @@
   /* Structural parchment-sage hairline */
   --line: #CFCBB4;
 
+  /* Shared workspace & product surface tokens (used by Billing, Sidebar, AgentRun, CaseReport) */
+  --ws-surface: var(--surface);
+  --ws-surface-alt: var(--sand-subtle);
+  --ws-ink: var(--ink);
+  --ws-muted: var(--ink-muted);
+  --ws-line: var(--line);
+  --ws-line-strong: color-mix(in srgb, var(--harbor) 30%, transparent);
+  --ws-gold: var(--gold);
+  --ws-gold-soft: var(--gold-subtle);
+  --ws-gold-strong: var(--gold-strong);
+  --ws-sky-soft: var(--teal-subtle);
+
   /* Motion tokens (design.md §5) */
   --duration-hover: 140ms;
   --duration-press: 90ms;
@@ -872,6 +884,17 @@
   --clay-subtle: #341F1C;
 
   --line: rgba(179, 175, 143, 0.22);
+
+  --ws-surface: var(--surface);
+  --ws-surface-alt: #141618;
+  --ws-ink: var(--ink);
+  --ws-muted: var(--ink-muted);
+  --ws-line: var(--line);
+  --ws-line-strong: rgba(179, 175, 143, 0.34);
+  --ws-gold: var(--gold);
+  --ws-gold-soft: var(--gold-subtle);
+  --ws-gold-strong: #E9C483;
+  --ws-sky-soft: var(--sky-subtle);
 }
 
 /* System-preference fallback when no explicit data-theme is set */
@@ -922,6 +945,17 @@
     --clay-subtle: #341F1C;
 
     --line: rgba(179, 175, 143, 0.22);
+
+    --ws-surface: var(--surface);
+    --ws-surface-alt: #141618;
+    --ws-ink: var(--ink);
+    --ws-muted: var(--ink-muted);
+    --ws-line: var(--line);
+    --ws-line-strong: rgba(179, 175, 143, 0.34);
+    --ws-gold: var(--gold);
+    --ws-gold-soft: var(--gold-subtle);
+    --ws-gold-strong: #E9C483;
+    --ws-sky-soft: var(--sky-subtle);
   }
 }
 

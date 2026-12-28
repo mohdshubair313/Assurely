@@ -24,6 +24,7 @@ import re
 from typing import Any
 
 from app.calculators.health_cover_sizing import calculate_health_cover_sizing
+from app.graph.nodes.intent_router import _rule_based_classify_intent
 from app.graph.state import SessionState
 from app.llm.fallback_chain import llm_call
 
@@ -276,6 +277,13 @@ async def needs_intake_node(state: SessionState) -> dict[str, Any]:
         question = prompts.get(
             next_missing, "Could you provide more details about your insurance requirements?"
         )
+        if next_missing == "age" and _rule_based_classify_intent(recent_user_turns) == "life":
+            question = (
+                "General chat currently covers health insurance only. To review private "
+                "life-policy documents, open your Workspace and choose Life insurance under "
+                "Read my policy. If you would like health insurance guidance instead, "
+                "could you please share your age?"
+            )
         updates["messages"] = messages + [{"role": "assistant", "content": question}]
 
     return updates

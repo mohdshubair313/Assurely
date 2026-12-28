@@ -50,7 +50,7 @@ function subscribeCaseChange(callback: () => void) {
   };
 }
 
-export default function ProductNav() {
+export default function ProductNav({ legacySignedIn = false }: { legacySignedIn?: boolean }) {
   const pathname = usePathname();
   const details = useRef<HTMLDetailsElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -131,7 +131,7 @@ export default function ProductNav() {
         </nav>
         <div className={styles.account}>
           <ThemeToggle />
-          <AccountMenu />
+          <AccountMenu legacySignedIn={legacySignedIn} signedInClassName={styles.signedInPill} />
         </div>
       </div>
     </header>

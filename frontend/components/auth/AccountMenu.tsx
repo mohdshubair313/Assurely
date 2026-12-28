@@ -11,7 +11,22 @@ function ClerkAccount({ className }: { className?: string }) {
     : <Link href="/sign-in" prefetch={false} className={className}>Sign in</Link>;
 }
 
-export default function AccountMenu({ className }: { className?: string }) {
-  return clerkConfigured ? <ClerkAccount className={className} />
-    : <Link href="/sign-in" prefetch={false} className={className}>Sign in</Link>;
+export default function AccountMenu({
+  className,
+  legacySignedIn = false,
+  signedInClassName,
+}: {
+  className?: string;
+  legacySignedIn?: boolean;
+  signedInClassName?: string;
+}) {
+  if (clerkConfigured) return <ClerkAccount className={className} />;
+  if (legacySignedIn) {
+    return (
+      <span className={signedInClassName ?? className} aria-label="Signed in session">
+        Signed in
+      </span>
+    );
+  }
+  return <Link href="/sign-in" prefetch={false} className={className}>Sign in</Link>;
 }

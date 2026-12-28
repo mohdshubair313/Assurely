@@ -25,6 +25,7 @@ const SAFE_BFF_ERROR_DETAILS = new Set([
   "Your account cannot continue this case.",
   "Your account cannot access this case.",
   "This case could not be found.",
+  "No report is recorded for this case yet.",
   "Current report checkpoint is unavailable.",
   "This case is already linked to a different account.",
   "This isolated test case was already processed.",

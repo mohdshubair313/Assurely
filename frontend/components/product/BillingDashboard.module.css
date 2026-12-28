@@ -18,6 +18,14 @@
   border: 1px solid rgba(223, 177, 105, 0.28);
 }
 
+:global([data-theme="dark"]) .heroBand,
+:global(.dark) .heroBand {
+  background:
+    radial-gradient(ellipse at 90% 10%, rgba(114, 188, 169, 0.16), transparent 60%),
+    linear-gradient(135deg, #121315 0%, #1C1E22 100%);
+  border-color: rgba(223, 177, 105, 0.24);
+}
+
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -272,6 +280,18 @@
 .planBtnPrimary {
   background: #2B3A67;
   color: #F7EFE0;
+}
+
+:global([data-theme="dark"]) .planBtnPrimary,
+:global(.dark) .planBtnPrimary {
+  background: #DFB169;
+  color: #121315;
+}
+
+:global([data-theme="dark"]) .planFeatured,
+:global(.dark) .planFeatured {
+  border-color: #DFB169;
+  box-shadow: 0 0 0 1px rgba(223, 177, 105, 0.28), 0 18px 34px -22px rgba(0, 0, 0, 0.65);
 }
 
 .invoiceCard {

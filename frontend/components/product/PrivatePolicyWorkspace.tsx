@@ -978,7 +978,7 @@ export default function PrivatePolicyWorkspace() {
                           </Badge>
                         </div>
                         <p className="mt-1 text-body-xs text-placeholder">
-                          {DOCUMENT_KIND_LABELS[document.kind] ?? document.kind} · {document.pages} pages. {document.next_action}
+                          {DOCUMENT_KIND_LABELS[document.kind] ?? document.kind} · {document.pages} {document.pages === 1 ? "page" : "pages"}. {document.next_action}
                           {document.state !== "ready" && document.attempts >= 3
                             ? " Maximum of 3 processing attempts reached. Remove this file and upload a corrected PDF."
                             : ""}

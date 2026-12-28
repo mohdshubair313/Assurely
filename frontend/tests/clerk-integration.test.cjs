@@ -208,7 +208,15 @@ test('voice gateway forwards cancellation through its own fetch signal without r
     });
   });
   const path = 'voice/development/availability';
-  const response = await api.GET(new Request(origin + '/api/backend/' + path, { signal: controller.signal }), context(path));
-  assert.equal(response.status, 503);
-  assert.equal(calls, 1);
+  const warns = [];
+  const origWarn = console.warn;
+  console.warn = (...args) => warns.push(args);
+  try {
+    const response = await api.GET(new Request(origin + '/api/backend/' + path, { signal: controller.signal }), context(path));
+    assert.equal(response.status, 503);
+    assert.equal(calls, 1);
+    assert.equal(warns.length, 0);
+  } finally {
+    console.warn = origWarn;
+  }
 });
