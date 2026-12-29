@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -107,6 +108,82 @@ class VoiceSubscription(Base):
     external_id: Mapped[str | None] = mapped_column(String(120), unique=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="created")
     last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Additive columns (migration 022_billing_plans_invoices)
+    plan_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True, server_default="INR")
+    amount_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    daily_seconds_cap: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    razorpay_payment_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    refund_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    test_mode: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     __table_args__ = (
         UniqueConstraint("user_id", "request_key", name="uq_voice_subscription_request"),
+    )
+
+
+class VoiceInvoice(Base):
+    """Customer-facing invoice & printable receipt record (no card/bank PII)."""
+
+    __tablename__ = "voice_invoices"
+    __table_args__ = (
+        CheckConstraint(
+            "subtotal_minor >= 0 AND tax_minor >= 0 AND total_minor = subtotal_minor + tax_minor",
+            name="ck_voice_invoice_totals",
+        ),
+        CheckConstraint("period_end > period_start", name="ck_voice_invoice_period"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    invoice_number: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    subscription_id: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    payment_id: Mapped[str | None] = mapped_column(String(120), nullable=True, unique=True)
+    plan_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    plan_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    subtotal_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    tax_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    tax_label: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="paid")
+    test_mode: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    refund_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BillingActionReceipt(Base):
+    """Append-only idempotent audit log for user-initiated cancel & refund actions."""
+
+    __tablename__ = "billing_action_receipts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_key", name="uq_billing_action_request"),
+        CheckConstraint("action IN ('cancel','refund')", name="ck_billing_action_kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    request_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    subscription_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    external_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

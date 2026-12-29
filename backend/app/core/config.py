@@ -168,6 +168,20 @@ class Settings(BaseSettings):
     razorpay_test_webhook_secret: SecretStr = SecretStr("")
     voice_test_plan_id: str = ""
     voice_test_plan_seconds: int = Field(default=0, ge=0, le=360000)
+    # Multi-tier plan catalog (test mode active via VOICE_BILLING_TEST_ENABLED).
+    voice_test_starter_plan_id: str = ""
+    voice_test_pro_plan_id: str = ""
+    billing_enforce_quotas: bool = False
+    billing_gst_enabled: bool = False
+    billing_seller_gstin: str = ""
+    billing_seller_legal_name: str = "Assurely"
+    # Production billing scaffold — disabled until live merchant & tax sign-off.
+    billing_live_enabled: bool = False
+    razorpay_live_key_id: str = ""
+    razorpay_live_key_secret: SecretStr = SecretStr("")
+    razorpay_live_webhook_secret: SecretStr = SecretStr("")
+    voice_live_starter_plan_id: str = ""
+    voice_live_pro_plan_id: str = ""
 
 
 def get_settings() -> Settings:

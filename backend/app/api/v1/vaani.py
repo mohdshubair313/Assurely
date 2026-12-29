@@ -62,6 +62,15 @@ async def billing_webhook(request: Request) -> dict[str, object]:
     )
 
 
+@router.post("/webhooks/razorpay-live")
+async def billing_webhook_live(request: Request) -> dict[str, object]:
+    """Production Razorpay webhook scaffold — strictly fails closed until live sign-off."""
+    from app.voice.billing import live_gate
+
+    live_gate(get_settings())
+    raise HTTPException(503, "Live billing webhook activation awaits merchant review.")
+
+
 @router.post("/webhooks/vaani")
 async def vaani_webhook(request: Request) -> dict[str, object]:
     settings = get_settings()

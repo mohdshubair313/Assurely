@@ -1,6 +1,6 @@
 """Application schema required by the current runtime."""
 
-APPLICATION_SCHEMA_REVISION = "021_scenario_history"
+APPLICATION_SCHEMA_REVISION = "022_billing_plans_invoices"
 
 
 def compatible_schema(
@@ -9,6 +9,11 @@ def compatible_schema(
     """Older schemas remain usable only with their additive features disabled."""
     if revision == APPLICATION_SCHEMA_REVISION:
         return True
+    if revision == "021_scenario_history":
+        return not (
+            getattr(settings, "billing_live_enabled", False)
+            or getattr(settings, "billing_enforce_quotas", False)
+        )
     if revision == "020_life_policy":
         return True
     if require_private_policies:

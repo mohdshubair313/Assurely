@@ -14,6 +14,10 @@ const routes: [string, RegExp][] = [
   ["GET", /^me(?:\/consents)?$/],
   ["GET", /^voice\/entitlement$/],
   ["GET", /^voice\/active$/],
+  ["GET", /^billing\/summary$/],
+  ["POST", /^billing\/checkout$/],
+  ["POST", /^billing\/subscriptions\/sub_[A-Za-z0-9]{1,100}\/(?:cancel|refund)$/],
+  ["GET", new RegExp(`^billing/invoices/${uuid}/receipt$`)],
   ["GET", /^voice\/development\/(?:availability|release-status)$/],
   ["POST", /^voice\/development\/(?:sessions|billing\/checkout)$/],
   ["GET", new RegExp(`^voice/development/cases/${uuid}/evidence$`)],
@@ -77,6 +81,22 @@ const SAFE_UPSTREAM_ERRORS: Record<string, { code: string; detail: string; statu
   "Durable graph runtime is unavailable.": { code: "graph_runtime_unavailable", detail: "Case processing runtime is temporarily unavailable. Retry shortly.", statuses: [503] },
   "Identity storage is unavailable.": { code: "identity_storage_unavailable", detail: "Identity storage is unavailable.", statuses: [503] },
   "Live voice is not configured. The mock prototype is disabled.": { code: "voice_unavailable", detail: "Live voice is not configured. The mock prototype is disabled.", statuses: [503] },
+  "Subscription test mode is unavailable.": { code: "billing_test_unavailable", detail: "Subscription test mode is unavailable.", statuses: [503] },
+  "Subscription testing is limited to development identities.": { code: "billing_test_forbidden", detail: "Subscription testing is limited to development identities.", statuses: [403] },
+  "Razorpay test plan ID is not configured for Voice Starter.": { code: "billing_plan_missing", detail: "Razorpay test plan ID is not configured for Voice Starter.", statuses: [503] },
+  "Razorpay test plan ID is not configured for Family Pro.": { code: "billing_plan_missing", detail: "Razorpay test plan ID is not configured for Family Pro.", statuses: [503] },
+  "An existing subscription requires reconciliation.": { code: "billing_sub_pending", detail: "An existing subscription requires reconciliation.", statuses: [409] },
+  "Checkout outcome is uncertain; operator reconciliation is required.": { code: "billing_checkout_uncertain", detail: "Checkout outcome is uncertain; operator reconciliation is required.", statuses: [503] },
+  "Cancellation outcome is uncertain; refresh billing status before retrying.": { code: "billing_cancel_uncertain", detail: "Cancellation outcome is uncertain; refresh billing status before retrying.", statuses: [503] },
+  "Refund outcome is uncertain; operator reconciliation is required.": { code: "billing_refund_uncertain", detail: "Refund outcome is uncertain; operator reconciliation is required.", statuses: [503] },
+  "Subscription not found.": { code: "billing_sub_missing", detail: "Subscription not found.", statuses: [404] },
+  "Invoice not found.": { code: "billing_invoice_missing", detail: "Invoice not found.", statuses: [404] },
+  "No paid invoice is available to refund yet.": { code: "billing_invoice_empty", detail: "No paid invoice is available to refund yet.", statuses: [409] },
+  "This invoice has already been refunded.": { code: "billing_already_refunded", detail: "This invoice has already been refunded.", statuses: [409] },
+  "Refund window closed (available within 7 calendar days of payment).": { code: "billing_refund_expired", detail: "Refund window closed (available within 7 calendar days of payment).", statuses: [409] },
+  "Refund unavailable after 2 or more voice minutes have been used in this period.": { code: "billing_refund_used", detail: "Refund unavailable after 2 or more voice minutes have been used in this period.", statuses: [409] },
+  "Subscription is already cancelled.": { code: "billing_already_cancelled", detail: "Subscription is already cancelled.", statuses: [409] },
+  "Renewal cancellation has already been requested.": { code: "billing_cancel_pending", detail: "Renewal cancellation has already been requested.", statuses: [409] },
   "Advisor authorization is not configured.": { code: "advisor_auth_unconfigured", detail: "Advisor authorization is not configured on the service.", statuses: [503] },
   "Human review identity is not configured.": { code: "human_review_unconfigured", detail: "Human review is not configured on the service.", statuses: [503] },
   "Restricted diagnostics unavailable.": { code: "diagnostics_unavailable", detail: "Service diagnostics are temporarily unavailable. Retry shortly.", statuses: [503] },
@@ -140,6 +160,19 @@ function command(path: string, value: unknown): unknown {
   if (path === "voice/development/recaps") {
     if (Object.keys(data).some(key => !["idempotency_key", "case_id"].includes(key))) throw new ContractError();
     return { idempotency_key: identifier(data.idempotency_key), case_id: identifier(data.case_id) };
+  }
+  if (path === "billing/checkout") {
+    if (Object.keys(data).some(key => !["plan_code", "idempotency_key"].includes(key)) ||
+        !["voice_starter", "family_pro"].includes(String(data.plan_code))) throw new ContractError();
+    return { plan_code: data.plan_code, idempotency_key: identifier(data.idempotency_key) };
+  }
+  if (/^billing\/subscriptions\/.+\/(?:cancel|refund)$/.test(path)) {
+    if (Object.keys(data).some(key => !["idempotency_key", "reason"].includes(key))) throw new ContractError();
+    if (data.reason !== undefined && data.reason !== null && (typeof data.reason !== "string" || data.reason.length > 240)) throw new ContractError();
+    return {
+      idempotency_key: identifier(data.idempotency_key),
+      ...(typeof data.reason === "string" ? { reason: data.reason } : {}),
+    };
   }
   if (["voice/development/sessions", "voice/development/billing/checkout"].includes(path)) {
     if (Object.keys(data).length !== 1) throw new ContractError();

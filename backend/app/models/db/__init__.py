@@ -62,9 +62,11 @@ from app.models.db.voice import VoiceEntitlement, VoiceSession, VoiceUsageLedger
 from app.models.db.voice_byol_turn import VoiceByolTurn  # noqa: F401, E402
 from app.models.db.voice_case_binding import VoiceCaseBinding  # noqa: F401, E402
 from app.models.db.voice_lifecycle import (  # noqa: F401, E402
+    BillingActionReceipt,
     VoiceBillingReceipt,
     VoiceFundingAllocation,
     VoiceFundingPeriod,
+    VoiceInvoice,
     VoiceManagedOperation,
     VoiceRecap,
     VoiceSubscription,
@@ -78,6 +80,7 @@ __all__ = [
     "AuthEvent",
     "AuthIdentity",
     "Base",
+    "BillingActionReceipt",
     "ConsentRecord",
     "CustomerDocument",
     "CustomerMember",
@@ -114,6 +117,7 @@ __all__ = [
     "VoiceEntitlement",
     "VoiceFundingAllocation",
     "VoiceFundingPeriod",
+    "VoiceInvoice",
     "VoiceManagedOperation",
     "VoiceProviderCall",
     "VoiceProviderEvent",

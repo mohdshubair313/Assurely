@@ -14,6 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1.advisor_reviews import router as advisor_reviews_router
+from app.api.v1.billing import router as billing_router
 from app.api.v1.consent import router as consent_router
 from app.api.v1.customer_policies import router as customer_policies_router
 from app.api.v1.customer_policy_reviews import router as customer_policy_reviews_router
@@ -43,6 +44,7 @@ api_v1_router.include_router(sessions_router, tags=["sessions"])
 api_v1_router.include_router(voice_router, tags=["voice"])
 api_v1_router.include_router(voice_development_router, tags=["voice-development"])
 api_v1_router.include_router(voice_activity_router, tags=["voice-development"])
+api_v1_router.include_router(billing_router, tags=["billing"])
 api_v1_router.include_router(vaani_router, tags=["voice-provider"])
 api_v1_router.include_router(webhooks_router, tags=["webhooks"])
 api_v1_router.include_router(policy_reviews_router, tags=["policy-reviews"])

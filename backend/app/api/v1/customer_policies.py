@@ -216,9 +216,12 @@ async def create_member(
 async def ask_question(
     policy_id: uuid.UUID, request: Request, owner: Owner, db: Database
 ) -> dict[str, Any]:
+    from app.core.config import get_settings
     from app.policy_assistant.answers import question
+    from app.voice.billing import enforce_policy_question_quota
 
     policy = await store.owned(db, owner, policy_id)
+    await enforce_policy_question_quota(db, owner, get_settings())
     selected = await command(request, QuestionCommand)
     if policy.product_kind == "life":
         from app.policy_assistant.life_graph import run_life_question
