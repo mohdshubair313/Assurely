@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -124,7 +125,106 @@ function formatDate(iso: string | null | undefined): string {
   return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+function clamp01(value: number): number {
+  return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+const DONUT_SIZE = 40;
+const DONUT_STROKE = 3.5;
+const DONUT_RADIUS = (DONUT_SIZE - DONUT_STROKE) / 2;
+const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
+
+function QuotaStatCard({
+  label,
+  valueText,
+  hasData,
+  ratio,
+  dotTotal,
+  usedCount,
+}: {
+  label: string;
+  valueText: string;
+  hasData: boolean;
+  ratio: number;
+  dotTotal: number;
+  usedCount: number;
+}) {
+  const clamped = clamp01(ratio);
+  const dashOffset = hasData ? DONUT_CIRCUMFERENCE * (1 - clamped) : DONUT_CIRCUMFERENCE;
+  const toneColor = !hasData
+    ? "var(--ws-line)"
+    : clamped >= 1
+      ? "#9E4738"
+      : clamped >= 0.8
+        ? "#DFB169"
+        : "#66999B";
+  const pctLabel = hasData ? `${Math.round(clamped * 100)}%` : "—";
+  const dots = Math.max(1, Math.min(10, dotTotal));
+  const filledDots =
+    !hasData || usedCount <= 0
+      ? 0
+      : clamped >= 1
+        ? dots
+        : Math.max(1, Math.min(dots - 1, Math.round(clamped * dots)));
+
+  return (
+    <div className={styles.statBox}>
+      <div className={styles.statTop}>
+        <svg
+          className={styles.quotaDonut}
+          width={DONUT_SIZE}
+          height={DONUT_SIZE}
+          viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
+          aria-hidden="true"
+        >
+          <circle
+            className={styles.quotaTrack}
+            cx={DONUT_SIZE / 2}
+            cy={DONUT_SIZE / 2}
+            r={DONUT_RADIUS}
+            strokeWidth={DONUT_STROKE}
+          />
+          {hasData && clamped > 0 && (
+            <circle
+              className={styles.quotaArc}
+              cx={DONUT_SIZE / 2}
+              cy={DONUT_SIZE / 2}
+              r={DONUT_RADIUS}
+              strokeWidth={DONUT_STROKE}
+              stroke={toneColor}
+              strokeDasharray={DONUT_CIRCUMFERENCE}
+              strokeDashoffset={dashOffset}
+            />
+          )}
+        </svg>
+        <div className={styles.statMeta}>
+          <div className={styles.statLabelRow}>
+            <span>{label}</span>
+            <em className={styles.statPct} style={{ color: hasData ? toneColor : undefined }}>
+              {pctLabel}
+            </em>
+          </div>
+          <strong className={styles.statValue}>{valueText}</strong>
+        </div>
+      </div>
+      <div className={styles.dotMeter} aria-hidden="true">
+        {Array.from({ length: dots }, (_, index) => {
+          const active = hasData && index < filledDots;
+          return (
+            <i
+              key={index}
+              className={active ? styles.dotActive : styles.dotEmpty}
+              style={active ? { backgroundColor: toneColor } : undefined}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function BillingDashboard() {
+  const shouldReduceMotion = useReducedMotion();
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -178,6 +278,17 @@ export default function BillingDashboard() {
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!receipt && !confirmAction) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || busyAction !== null) return;
+      if (receipt) setReceipt(null);
+      else if (confirmAction) setConfirmAction(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [receipt, confirmAction, busyAction]);
 
   async function handleCheckout(planCode: "voice_starter" | "family_pro") {
     setBusyAction(`checkout:${planCode}`);
@@ -285,6 +396,14 @@ export default function BillingDashboard() {
   const sub = summary?.subscription ?? null;
   const invoices = summary?.invoices ?? [];
   const voiceRemainingMin = usage ? Math.floor(usage.voice_seconds_remaining / 60) : 0;
+  const voiceIncludedMin = usage ? Math.round(usage.voice_seconds_included / 60) : 0;
+  const voiceUsedSeconds = usage
+    ? Math.max(0, usage.voice_seconds_included - usage.voice_seconds_remaining)
+    : 0;
+  const hasVoiceQuota = Boolean(usage && usage.voice_seconds_included > 0);
+  const hasQuestionsQuota = Boolean(usage && usage.policy_questions_limit > 0);
+  const hasFoldersQuota = Boolean(usage && usage.policy_folders_limit > 0);
+  const modalEase = [0.23, 1, 0.32, 1] as const;
 
   return (
     <div className={styles.page}>
@@ -352,28 +471,54 @@ export default function BillingDashboard() {
         </div>
 
         <div className={styles.subStats}>
-          <div className={styles.statBox}>
-            <span>Policy questions</span>
-            <strong>
-              {usage
+          <QuotaStatCard
+            label="Policy questions"
+            valueText={
+              usage
                 ? `${usage.policy_questions_used} / ${usage.policy_questions_limit}`
-                : "0 / 3"}
-            </strong>
-          </div>
-          <div className={styles.statBox}>
-            <span>Policy folders</span>
-            <strong>
-              {usage ? `${usage.policy_folders_used} / ${usage.policy_folders_limit}` : "0 / 1"}
-            </strong>
-          </div>
-          <div className={styles.statBox}>
-            <span>Voice minutes</span>
-            <strong>
-              {usage && usage.voice_seconds_included > 0
-                ? `${voiceRemainingMin} min left`
-                : "0 min (text demo free)"}
-            </strong>
-          </div>
+                : "—"
+            }
+            hasData={hasQuestionsQuota}
+            ratio={
+              hasQuestionsQuota && usage
+                ? usage.policy_questions_used / usage.policy_questions_limit
+                : 0
+            }
+            dotTotal={usage?.policy_questions_limit ?? 10}
+            usedCount={usage?.policy_questions_used ?? 0}
+          />
+          <QuotaStatCard
+            label="Policy folders"
+            valueText={
+              usage ? `${usage.policy_folders_used} / ${usage.policy_folders_limit}` : "—"
+            }
+            hasData={hasFoldersQuota}
+            ratio={
+              hasFoldersQuota && usage
+                ? usage.policy_folders_used / usage.policy_folders_limit
+                : 0
+            }
+            dotTotal={usage?.policy_folders_limit ?? 10}
+            usedCount={usage?.policy_folders_used ?? 0}
+          />
+          <QuotaStatCard
+            label="Voice minutes"
+            valueText={
+              !usage
+                ? "—"
+                : usage.voice_seconds_included > 0
+                  ? `${voiceRemainingMin} min left`
+                  : "0 min (text demo free)"
+            }
+            hasData={hasVoiceQuota}
+            ratio={
+              hasVoiceQuota && usage
+                ? voiceUsedSeconds / usage.voice_seconds_included
+                : 0
+            }
+            dotTotal={voiceIncludedMin > 0 ? voiceIncludedMin : 10}
+            usedCount={voiceUsedSeconds}
+          />
         </div>
       </section>
 
@@ -416,37 +561,60 @@ export default function BillingDashboard() {
           </div>
           <p className={styles.policyHint}>{sub.refund_reason}</p>
 
-          {confirmAction && (
-            <div className={styles.confirmBox} role="alertdialog" aria-label="Confirm billing action">
-              <p>
-                {confirmAction === "cancel"
-                  ? "Stop future renewals? Your remaining paid minutes stay usable until the end of this billing period."
-                  : "Issue a full test-mode refund? Your remaining voice minutes will be revoked immediately and the invoice marked Refunded."}
-              </p>
-              <div className={styles.manageBtns}>
-                <button
-                  type="button"
-                  className={confirmAction === "refund" ? styles.dangerBtnSolid : styles.planBtnPrimary}
-                  disabled={busyAction !== null}
-                  onClick={() => void handleSubscriptionAction(confirmAction)}
-                >
-                  {busyAction === confirmAction
-                    ? "Processing..."
-                    : confirmAction === "cancel"
-                      ? "Confirm cancel renewal"
-                      : "Confirm full refund"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.planBtn}
-                  disabled={busyAction !== null}
-                  onClick={() => setConfirmAction(null)}
-                >
-                  Keep plan
-                </button>
-              </div>
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {confirmAction && (
+              <motion.div
+                key={`confirm-${confirmAction}`}
+                className={styles.confirmBox}
+                role="alertdialog"
+                aria-label="Confirm billing action"
+                initial={{
+                  opacity: 0,
+                  transform: shouldReduceMotion ? "scale(1)" : "scale(0.96) translateY(-4px)",
+                }}
+                animate={{
+                  opacity: 1,
+                  transform: "scale(1) translateY(0px)",
+                }}
+                exit={{
+                  opacity: 0,
+                  transform: shouldReduceMotion ? "scale(1)" : "scale(0.96) translateY(-4px)",
+                }}
+                transition={{
+                  duration: shouldReduceMotion ? 0 : 0.22,
+                  ease: modalEase,
+                }}
+              >
+                <p>
+                  {confirmAction === "cancel"
+                    ? "Stop future renewals? Your remaining paid minutes stay usable until the end of this billing period."
+                    : "Issue a full test-mode refund? Your remaining voice minutes will be revoked immediately and the invoice marked Refunded."}
+                </p>
+                <div className={styles.manageBtns}>
+                  <button
+                    type="button"
+                    className={confirmAction === "refund" ? styles.dangerBtnSolid : styles.planBtnPrimary}
+                    disabled={busyAction !== null}
+                    onClick={() => void handleSubscriptionAction(confirmAction)}
+                  >
+                    {busyAction === confirmAction
+                      ? "Processing..."
+                      : confirmAction === "cancel"
+                        ? "Confirm cancel renewal"
+                        : "Confirm full refund"}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.planBtn}
+                    disabled={busyAction !== null}
+                    onClick={() => setConfirmAction(null)}
+                  >
+                    Keep plan
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </section>
       )}
 
@@ -619,105 +787,136 @@ export default function BillingDashboard() {
       </section>
 
       {/* Printable Invoice Receipt Modal */}
-      {receipt && (
-        <div
-          className={styles.modalBackdrop}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="receipt-title"
-        >
-          <div className={styles.receiptSheet}>
-            <div className={styles.receiptHeader}>
-              <div>
-                <p className={styles.receiptBrand}>{receipt.seller_legal_name}</p>
-                <h2 id="receipt-title" className={styles.receiptTitle}>
-                  {receipt.invoice.test_mode ? "Test Invoice / Receipt" : "Tax Invoice / Receipt"}
-                </h2>
-              </div>
-              <span className={styles.receiptTag}>
-                {receipt.invoice.test_mode ? "TEST MODE" : receipt.invoice.status.toUpperCase()}
-              </span>
-            </div>
-
-            <dl className={styles.receiptMeta}>
-              <div>
-                <dt>Invoice No.</dt>
-                <dd>{receipt.invoice.invoice_number}</dd>
-              </div>
-              <div>
-                <dt>Issued Date</dt>
-                <dd>{formatDate(receipt.invoice.issued_at)}</dd>
-              </div>
-              <div>
-                <dt>Billing Period</dt>
-                <dd>
-                  {formatDate(receipt.invoice.period_start)} – {formatDate(receipt.invoice.period_end)}
-                </dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{receipt.invoice.status.toUpperCase()}</dd>
-              </div>
-              <div>
-                <dt>Subscription ID</dt>
-                <dd>{receipt.invoice.subscription_id}</dd>
-              </div>
-              <div>
-                <dt>Payment ID</dt>
-                <dd>{receipt.invoice.payment_id ?? "—"}</dd>
-              </div>
-              {receipt.seller_gstin && (
+      <AnimatePresence>
+        {receipt && (
+          <motion.div
+            key="receipt-modal"
+            className={styles.modalBackdrop}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="receipt-title"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{
+              duration: shouldReduceMotion ? 0 : 0.18,
+              ease: modalEase,
+            }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setReceipt(null);
+            }}
+          >
+            <motion.div
+              className={styles.receiptSheet}
+              initial={{
+                opacity: 0,
+                transform: shouldReduceMotion ? "scale(1)" : "scale(0.96)",
+              }}
+              animate={{
+                opacity: 1,
+                transform: "scale(1)",
+              }}
+              exit={{
+                opacity: 0,
+                transform: shouldReduceMotion ? "scale(1)" : "scale(0.96)",
+              }}
+              transition={{
+                duration: shouldReduceMotion ? 0 : 0.22,
+                ease: modalEase,
+              }}
+            >
+              <div className={styles.receiptHeader}>
                 <div>
-                  <dt>Seller GSTIN</dt>
-                  <dd>{receipt.seller_gstin}</dd>
+                  <p className={styles.receiptBrand}>{receipt.seller_legal_name}</p>
+                  <h2 id="receipt-title" className={styles.receiptTitle}>
+                    {receipt.invoice.test_mode ? "Test Invoice / Receipt" : "Tax Invoice / Receipt"}
+                  </h2>
                 </div>
-              )}
-              {receipt.invoice.refund_id && (
+                <span className={styles.receiptTag}>
+                  {receipt.invoice.test_mode ? "TEST MODE" : receipt.invoice.status.toUpperCase()}
+                </span>
+              </div>
+
+              <dl className={styles.receiptMeta}>
                 <div>
-                  <dt>Refund Reference</dt>
+                  <dt>Invoice No.</dt>
+                  <dd>{receipt.invoice.invoice_number}</dd>
+                </div>
+                <div>
+                  <dt>Issued Date</dt>
+                  <dd>{formatDate(receipt.invoice.issued_at)}</dd>
+                </div>
+                <div>
+                  <dt>Billing Period</dt>
                   <dd>
-                    {receipt.invoice.refund_id} ({formatDate(receipt.invoice.refunded_at)})
+                    {formatDate(receipt.invoice.period_start)} – {formatDate(receipt.invoice.period_end)}
                   </dd>
                 </div>
-              )}
-            </dl>
+                <div>
+                  <dt>Status</dt>
+                  <dd>{receipt.invoice.status.toUpperCase()}</dd>
+                </div>
+                <div>
+                  <dt>Subscription ID</dt>
+                  <dd>{receipt.invoice.subscription_id}</dd>
+                </div>
+                <div>
+                  <dt>Payment ID</dt>
+                  <dd>{receipt.invoice.payment_id ?? "—"}</dd>
+                </div>
+                {receipt.seller_gstin && (
+                  <div>
+                    <dt>Seller GSTIN</dt>
+                    <dd>{receipt.seller_gstin}</dd>
+                  </div>
+                )}
+                {receipt.invoice.refund_id && (
+                  <div>
+                    <dt>Refund Reference</dt>
+                    <dd>
+                      {receipt.invoice.refund_id} ({formatDate(receipt.invoice.refunded_at)})
+                    </dd>
+                  </div>
+                )}
+              </dl>
 
-            <div className={styles.receiptLines}>
-              <div className={styles.receiptRow}>
-                <span>{receipt.invoice.plan_name} (monthly subscription)</span>
-                <strong>{formatInrMinor(receipt.invoice.subtotal_minor)}</strong>
+              <div className={styles.receiptLines}>
+                <div className={styles.receiptRow}>
+                  <span>{receipt.invoice.plan_name} (monthly subscription)</span>
+                  <strong>{formatInrMinor(receipt.invoice.subtotal_minor)}</strong>
+                </div>
+                <div className={styles.receiptRow}>
+                  <span>{receipt.invoice.tax_label}</span>
+                  <strong>{formatInrMinor(receipt.invoice.tax_minor)}</strong>
+                </div>
+                <div className={`${styles.receiptRow} ${styles.receiptTotal}`}>
+                  <span>Total</span>
+                  <strong>{formatInrMinor(receipt.invoice.total_minor)}</strong>
+                </div>
               </div>
-              <div className={styles.receiptRow}>
-                <span>{receipt.invoice.tax_label}</span>
-                <strong>{formatInrMinor(receipt.invoice.tax_minor)}</strong>
-              </div>
-              <div className={`${styles.receiptRow} ${styles.receiptTotal}`}>
-                <span>Total</span>
-                <strong>{formatInrMinor(receipt.invoice.total_minor)}</strong>
-              </div>
-            </div>
 
-            <p className={styles.receiptNote}>{receipt.policy_note}</p>
+              <p className={styles.receiptNote}>{receipt.policy_note}</p>
 
-            <div className={`${styles.receiptActions} ${styles.noPrint}`}>
-              <button
-                type="button"
-                className={styles.planBtnPrimary}
-                onClick={() => window.print()}
-              >
-                Print / Save PDF
-              </button>
-              <button
-                type="button"
-                className={styles.planBtn}
-                onClick={() => setReceipt(null)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              <div className={`${styles.receiptActions} ${styles.noPrint}`}>
+                <button
+                  type="button"
+                  className={styles.planBtnPrimary}
+                  onClick={() => window.print()}
+                >
+                  Print / Save PDF
+                </button>
+                <button
+                  type="button"
+                  className={styles.planBtn}
+                  onClick={() => setReceipt(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,0 +1,68 @@
+/* Pure-CSS hydration-safe theme icon swap + tactile feedback */
+
+.toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transition:
+    color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.toggle:active {
+  transform: scale(0.97);
+}
+
+.icon {
+  grid-area: 1 / 1;
+  display: block;
+  pointer-events: none;
+  transition:
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.iconMoon {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+.iconSun {
+  opacity: 0;
+  transform: rotate(28deg) scale(0.85);
+}
+
+:global([data-theme="dark"]) .toggle .iconMoon {
+  opacity: 0;
+  transform: rotate(-28deg) scale(0.85);
+}
+
+:global([data-theme="dark"]) .toggle .iconSun {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .toggle:hover {
+    border-color: var(--gold);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle {
+    transition: none;
+  }
+  .toggle:active {
+    transform: none;
+  }
+  .icon {
+    transition: opacity 120ms ease;
+    transform: none;
+  }
+  .iconSun,
+  :global([data-theme="dark"]) .toggle .iconMoon {
+    transform: none;
+  }
+}

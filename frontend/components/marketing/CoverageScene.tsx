@@ -29,7 +29,7 @@ function SceneBlueprint({ phase }: { phase: CoveragePhase }) {
           <stop offset="1" stopColor="#7fb0b2" stopOpacity=".04" />
         </linearGradient>
       </defs>
-      <ellipse cx="310" cy="340" rx="225" ry="75" fill="#1b2542" stroke="#dfb169" strokeOpacity=".5" />
+      <ellipse cx="310" cy="340" rx="225" ry="75" fill="#191612" stroke="#dfb169" strokeOpacity=".5" />
       <path
         d="M110 300Q110 95 310 95Q510 95 510 300"
         fill="url(#coverage-glass)"
@@ -104,7 +104,7 @@ function loadSceneModules(): Promise<SceneModules> {
 /** Build a custom studio HDR-like reflection environment locally (zero downloads). */
 function buildStudioEnvironment(THREE: typeof import("three")) {
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x16223e);
+  envScene.background = new THREE.Color(0x1c1915);
 
   const skyPanel = new THREE.Mesh(
     new THREE.PlaneGeometry(24, 24),
@@ -299,7 +299,7 @@ export default function CoverageScene({
         controls.update();
 
         // ── Studio Architectural Lighting Rig ─────────────────────────────────
-        scene.add(new THREE.HemisphereLight(0xbde2f5, 0x26324d, 1.35));
+        scene.add(new THREE.HemisphereLight(0xbde2f5, 0x2d2821, 1.35));
 
         const keyLight = new THREE.DirectionalLight(0xffdfb0, 3.4);
         keyLight.position.set(-4.8, 7.6, 5.2);

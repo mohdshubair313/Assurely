@@ -146,6 +146,7 @@ export default function AgentRunPanel({
         >
           {busy ? "In progress" : held ? "Held" : report ? "Verified" : "Idle"}
         </span>
+        {busy ? <span className={styles.runShimmer} aria-hidden="true" /> : null}
       </div>
 
       {/* Chat-Progress pipeline bar */}

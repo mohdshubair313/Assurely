@@ -1,0 +1,143 @@
+.pill {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  max-width: min(92vw, 320px);
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(199, 146, 70, 0.34);
+  background: color-mix(in srgb, #FCFBF7 84%, transparent);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow:
+    0 12px 32px -12px rgba(43, 58, 103, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  color: #2B3A67;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 10px) scale(0.96);
+  transition:
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.pill[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.pill:active {
+  transform: translate(-50%, 0) scale(0.97);
+}
+
+.pill:focus-visible {
+  outline: 2px solid #C79246;
+  outline-offset: 3px;
+}
+
+:global([data-theme="dark"]) .pill,
+:global(.dark) .pill {
+  border-color: rgba(223, 177, 105, 0.3);
+  background: color-mix(in srgb, #191612 86%, transparent);
+  box-shadow:
+    0 14px 36px -12px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(242, 239, 230, 0.08);
+  color: #F2EFE6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill[data-visible="true"]:hover {
+    border-color: #C79246;
+    background: color-mix(in srgb, #FCFBF7 94%, transparent);
+  }
+
+  :global([data-theme="dark"]) .pill[data-visible="true"]:hover,
+  :global(.dark) .pill[data-visible="true"]:hover {
+    border-color: #DFB169;
+    background: color-mix(in srgb, #1F1B16 94%, transparent);
+  }
+}
+
+.ring {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  transform: rotate(-90deg);
+}
+
+.ringTrack {
+  fill: none;
+  stroke: rgba(73, 106, 129, 0.22);
+  stroke-width: 2.5;
+}
+
+:global([data-theme="dark"]) .ringTrack,
+:global(.dark) .ringTrack {
+  stroke: rgba(179, 175, 143, 0.24);
+}
+
+.ringProgress {
+  fill: none;
+  stroke: #C79246;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+:global([data-theme="dark"]) .ringProgress,
+:global(.dark) .ringProgress {
+  stroke: #DFB169;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+
+.meta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #496A81;
+}
+
+:global([data-theme="dark"]) .meta,
+:global(.dark) .meta {
+  color: #B7B5AA;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill {
+    transition: none;
+    transform: translate(-50%, 0);
+  }
+
+  .pill[data-visible="true"],
+  .pill:active {
+    transform: translate(-50%, 0);
+  }
+}
+
+@media print {
+  .pill {
+    display: none !important;
+  }
+}

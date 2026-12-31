@@ -1,4 +1,5 @@
 import ClauseVisualizer from "@/components/marketing/ClauseVisualizer";
+import ReadingProgressPill from "@/components/marketing/ReadingProgressPill";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AssurelyMark } from "@/components/brand/AssurelyMark";
@@ -77,10 +78,10 @@ export default async function PolicyGuidePage({
           buildFaqPageJsonLd(guide.faqs),
         ]}
       />
-      <article className="mx-auto max-w-[820px] px-4 py-10 sm:px-8 sm:py-16">
+      <article className="mx-auto max-w-[820px] px-4 pb-24 pt-10 sm:px-8 sm:pb-24 sm:pt-16">
           <Link
             href="/guides"
-            className="mb-6 -ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5BA9D8]"
+            className="mb-6 -ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C79246] motion-reduce:transition-none"
           >
             <ArrowLeftIcon size={15} />
             All clause guides
@@ -188,9 +189,14 @@ export default async function PolicyGuidePage({
                   key={faq.question}
                   className="group rounded-2xl border border-[var(--line)] bg-[var(--surface)]"
                 >
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-3 text-sm font-semibold text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5BA9D8]">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-3 text-sm font-semibold text-[var(--ink)] transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--gold-subtle)]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C79246] motion-reduce:transition-none">
                     <span>{faq.question}</span>
-                    <span aria-hidden="true" className="shrink-0 text-base font-normal text-[var(--ink-muted)] transition-transform group-open:rotate-45">+</span>
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 text-base font-normal text-[var(--ink-muted)] transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] group-open:rotate-45 motion-reduce:transition-none"
+                    >
+                      +
+                    </span>
                   </summary>
                   <p className="px-5 pb-5 pt-1 text-sm leading-[1.75] text-[var(--ink-muted)]">
                     {faq.answer}
@@ -200,17 +206,17 @@ export default async function PolicyGuidePage({
             </div>
           </section>
 
-          <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#C79246]/30 bg-gradient-to-br from-[#2B3A67] via-[#344A70] to-[#1B2542] p-7 text-[#F7EFE0]">
+          <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#C79246]/30 bg-gradient-to-br from-[#2B3A67] via-[#344A70] to-[#1B2542] p-7 text-[#F7EFE0] dark:border-[#DFB169]/30 dark:from-[#191612] dark:via-[#161512] dark:to-[#121315]">
             <div>
               <h2 className="font-display text-2xl" style={{ color: "#F7EFE0" }}>Check this clause in your own PDF</h2>
-              <p className="mt-1.5 text-sm text-[#D9E2EA]">
+              <p className="mt-1.5 text-sm text-[#D9E2EA] dark:text-[#B7B5AA]">
                 Upload your wording and schedule privately under explicit consent.
               </p>
             </div>
             <Link
               href="/workspace"
               prefetch={false}
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#F7EFE0] px-5 py-2.5 text-sm font-medium text-[#2B3A67] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7EFE0]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#F7EFE0] px-5 py-2.5 text-sm font-medium text-[#2B3A67] transition-[background-color,opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-90 dark:bg-[#DFB169] dark:text-[#121315] dark:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#E9C483] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F7EFE0] dark:focus-visible:outline-[#DFB169] motion-reduce:transition-none"
             >
               Open workspace
               <ArrowRightIcon size={15} />
@@ -237,6 +243,7 @@ export default async function PolicyGuidePage({
             </div>
           </section>
       </article>
+      <ReadingProgressPill targetSelector="article" />
     </>
   );
 }

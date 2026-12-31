@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AssurelyMark } from "@/components/brand/AssurelyMark";
 import { ArrowRightIcon, CloseIcon, GithubIcon, MenuIcon } from "@/components/brand/AssurelyIcons";
 import { clerkConfigured } from "@/lib/auth-config";
@@ -44,10 +45,25 @@ function MobileAuthItem({ onNavigate }: { onNavigate: () => void }) {
 
 export default function TopNav() {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const pathname = usePathname();
   const celestial = pathname === "/";
+  const reduceMotion = useReducedMotion();
   const headerRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const syncScroll = () => {
+      const next = window.scrollY > 48;
+      setScrolled((prev) => (prev === next ? prev : next));
+    };
+    const rafId = window.requestAnimationFrame(syncScroll);
+    window.addEventListener("scroll", syncScroll, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", syncScroll);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -75,6 +91,7 @@ export default function TopNav() {
   return (
     <header
       ref={headerRef}
+      data-scrolled={scrolled ? "true" : undefined}
       className={celestial ? `${styles.header} celestial-nav` : "reference-nav"}
       onBlur={(event) => {
         const nextFocus = event.relatedTarget;
@@ -102,14 +119,9 @@ export default function TopNav() {
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="nav-github-link"
+            className={celestial ? `nav-github-link ${styles.githubLink}` : "nav-github-link"}
             aria-label="Contribute to Assurely on GitHub"
             title="Contribute on GitHub"
-            style={
-              celestial
-                ? { color: "#fff0cf", borderColor: "rgba(255, 239, 213, 0.24)", background: "rgba(255, 240, 207, 0.06)", backdropFilter: "blur(8px)" }
-                : undefined
-            }
           >
             <GithubIcon size={16} animated />
           </a>
@@ -131,29 +143,55 @@ export default function TopNav() {
           </button>
         </div>
       </nav>
-      {open && (
-        <div id="mobile-navigation" className={celestial ? styles.mobileMenu : "mobile-links"}>
-          {links.map(([label, href]) => (
-            <Link key={href} href={href} onClick={() => setOpen(false)}>
-              {label}
-            </Link>
-          ))}
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpen(false)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="mobile-navigation"
+            id="mobile-navigation"
+            className={celestial ? styles.mobileMenu : "mobile-links"}
+            style={{ transformOrigin: "top right" }}
+            initial={
+              reduceMotion
+                ? { opacity: 0 }
+                : { opacity: 0, transform: "translateY(-6px) scale(0.96)" }
+            }
+            animate={
+              reduceMotion
+                ? { opacity: 1 }
+                : { opacity: 1, transform: "translateY(0px) scale(1)" }
+            }
+            exit={
+              reduceMotion
+                ? { opacity: 0 }
+                : { opacity: 0, transform: "translateY(-4px) scale(0.97)" }
+            }
+            transition={{
+              duration: reduceMotion ? 0.12 : 0.18,
+              ease: [0.23, 1, 0.32, 1],
+            }}
           >
-            <GithubIcon size={16} />
-            Contribute on GitHub
-          </a>
-          <MobileAuthItem onNavigate={() => setOpen(false)} />
-          <Link href="/workspace" prefetch={false} onClick={() => setOpen(false)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            Open workspace <ArrowRightIcon size={16} />
-          </Link>
-        </div>
-      )}
+            {links.map(([label, href]) => (
+              <Link key={href} href={href} onClick={() => setOpen(false)}>
+                {label}
+              </Link>
+            ))}
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+            >
+              <GithubIcon size={16} />
+              Contribute on GitHub
+            </a>
+            <MobileAuthItem onNavigate={() => setOpen(false)} />
+            <Link href="/workspace" prefetch={false} onClick={() => setOpen(false)} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              Open workspace <ArrowRightIcon size={16} />
+            </Link>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

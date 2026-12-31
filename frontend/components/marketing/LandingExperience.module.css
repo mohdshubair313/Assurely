@@ -519,24 +519,24 @@
 /* ── Dark theme harmonization ────────────────────────────────────────────── */
 :global([data-theme="dark"]) .landing {
   --landing-ink: #F2EFE6;
-  --landing-muted: #B8C4D4;
-  --landing-paper: #161E33;
+  --landing-muted: #B7B5AA;
+  --landing-paper: #161512;
   --landing-line: rgba(179, 175, 143, 0.22);
   --landing-gold: #F0D29C;
   --landing-gold-accent: #DFB169;
 }
 
 :global([data-theme="dark"]) .heading em {
-  color: #9FC8CA;
+  color: #DFB169;
 }
 
 :global([data-theme="dark"]) .inlinePrimary {
   background: #F7EFE0;
-  color: #1B2542;
+  color: #161411;
 }
 
 :global([data-theme="dark"]) .departure {
-  background: radial-gradient(ellipse 64% 90% at 50% 100%, rgba(102, 153, 155, 0.16), transparent 72%), var(--landing-paper);
+  background: radial-gradient(ellipse 64% 90% at 50% 100%, rgba(223, 177, 105, 0.09), transparent 72%), #121315;
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -157,13 +158,34 @@ export default function ArchitectureShowcase() {
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("loading");
   const [selectedId, setSelectedId] = useState<string>("policy-terms");
   const [stage, setStage] = useState<"revealed" | "intro">("revealed");
+  const replayTimerRef = useRef<number | null>(null);
+  const reduceMotion = useReducedMotion();
 
   const chapter = HOUSE_CHAPTERS[phase];
   const selected = ORBIT_NODES.find((node) => node.id === selectedId) ?? ORBIT_NODES[0];
 
+  useEffect(() => {
+    return () => {
+      if (replayTimerRef.current !== null) {
+        window.clearTimeout(replayTimerRef.current);
+      }
+    };
+  }, []);
+
   function replayReveal() {
+    if (replayTimerRef.current !== null) {
+      window.clearTimeout(replayTimerRef.current);
+      replayTimerRef.current = null;
+    }
+    if (reduceMotion) {
+      setStage("revealed");
+      return;
+    }
     setStage("intro");
-    window.setTimeout(() => setStage("revealed"), 720);
+    replayTimerRef.current = window.setTimeout(() => {
+      setStage("revealed");
+      replayTimerRef.current = null;
+    }, 720);
   }
 
   function moveTabFocus<T extends string>(
@@ -192,8 +214,21 @@ export default function ArchitectureShowcase() {
     { id: "reveal", label: "Workspace preview" },
   ];
   const CHAPTER_KEYS = Object.keys(HOUSE_CHAPTERS) as CoveragePhase[];
+  const pillTransition =
+    instant || reduceMotion
+      ? { duration: 0 }
+      : { type: "spring" as const, duration: 0.3, bounce: 0 };
+  const panelTransition = {
+    duration: instant || reduceMotion ? 0 : 0.18,
+    ease: [0.23, 1, 0.32, 1] as const,
+  };
+  const inspectorTransition = {
+    duration: reduceMotion ? 0 : 0.18,
+    ease: [0.23, 1, 0.32, 1] as const,
+  };
 
   return (
+    <MotionConfig reducedMotion="user">
     <section
       className={styles.band}
       id="how-it-works"
@@ -218,41 +253,62 @@ export default function ArchitectureShowcase() {
             className={styles.modeSwitch}
             role="tablist"
             aria-label="Observatory view"
-            onKeyDown={(event) =>
+            onKeyDown={(event) => {
+              setInstant(true);
               moveTabFocus(
                 event,
                 VIEW_TABS.map((t) => t.id),
                 view,
                 setView
-              )
-            }
+              );
+            }}
+            onPointerDown={() => setInstant(false)}
           >
-            {VIEW_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                id={`observatory-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={view === tab.id}
-                aria-controls={`observatory-panel-${tab.id}`}
-                tabIndex={view === tab.id ? 0 : -1}
-                className={`${styles.switchBtn} ${view === tab.id ? styles.switchBtnActive : ""}`}
-                onClick={() => setView(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
+            {VIEW_TABS.map((tab) => {
+              const active = view === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`observatory-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls={`observatory-panel-${tab.id}`}
+                  tabIndex={active ? 0 : -1}
+                  className={`${styles.switchBtn} relative isolate`}
+                  onClick={() => setView(tab.id)}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="obs-view-pill"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full bg-[#F7EFE0]"
+                      transition={pillTransition}
+                    />
+                  ) : null}
+                  <span className={`relative z-10 ${active ? "text-[#161411]" : "text-[#C9C3B5]"}`}>
+                    {tab.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className={styles.stagePanel}>
+          <AnimatePresence mode="wait" initial={false}>
           {view === "house" ? (
-            <div
+            <motion.div
+              key="house"
               id="observatory-panel-house"
               className={styles.houseGrid}
               role="tabpanel"
               aria-labelledby="observatory-tab-house"
               tabIndex={0}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+              animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+              transition={panelTransition}
             >
               <div className={styles.houseStageCol}>
                 <div className={styles.houseCaptionRow}>
@@ -355,10 +411,20 @@ export default function ArchitectureShowcase() {
                         aria-selected={active}
                         aria-controls="house-chapter-panel"
                         tabIndex={active ? 0 : -1}
-                        className={`${styles.chapterBtn} ${active ? styles.chapterBtnActive : ""}`}
+                        className={`${styles.chapterBtn} relative isolate`}
                         onClick={() => setPhase(key)}
                       >
-                        {HOUSE_CHAPTERS[key].short}
+                        {active ? (
+                          <motion.span
+                            layoutId="obs-chapter-pill"
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-full bg-[#DFB169]"
+                            transition={pillTransition}
+                          />
+                        ) : null}
+                        <span className={`relative z-10 ${active ? "text-[#161411]" : "text-[#C9C3B5]"}`}>
+                          {HOUSE_CHAPTERS[key].short}
+                        </span>
                       </button>
                     );
                   })}
@@ -404,14 +470,19 @@ export default function ArchitectureShowcase() {
                   <ArrowRightIcon size={15} aria-hidden="true" />
                 </Link>
               </div>
-            </div>
+            </motion.div>
           ) : view === "orbit" ? (
-            <div
+            <motion.div
+              key="orbit"
               id="observatory-panel-orbit"
               className={styles.orbitGrid}
               role="tabpanel"
               aria-labelledby="observatory-tab-orbit"
               tabIndex={0}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+              animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+              transition={panelTransition}
             >
               <div className={styles.orbitCanvas} aria-label="Assurely architecture orbit">
                 <div className={styles.ringOuter} aria-hidden="true" />
@@ -442,47 +513,79 @@ export default function ArchitectureShowcase() {
                       aria-pressed={active}
                       onClick={() => setSelectedId(node.id)}
                     >
-                      {node.label}
+                      {active && !reduceMotion ? (
+                        <motion.span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-1.5 rounded-full border border-[#DFB169] max-[980px]:hidden"
+                          initial={{ opacity: 0.55, transform: "scale(1)" }}
+                          animate={{
+                            opacity: [0.55, 0.12, 0.55],
+                            transform: ["scale(1)", "scale(1.08)", "scale(1)"],
+                          }}
+                          transition={{
+                            duration: 2.4,
+                            repeat: Infinity,
+                            ease: "easeInOut",
+                          }}
+                        />
+                      ) : null}
+                      <span className="relative z-10">{node.label}</span>
                     </button>
                   );
                 })}
               </div>
 
               <div className={styles.inspector} aria-live="polite">
-                <span className={styles.roleTag}>
-                  <LayersIcon size={13} aria-hidden="true" />
-                  {selected.role}
-                </span>
-                <h3 className={styles.inspectorTitle}>{selected.label}</h3>
-                <p className={styles.inspectorDetail}>{selected.detail}</p>
-                <div className={styles.moduleLine}>
-                  <span>System component</span>
-                  <span>{selected.file}</span>
-                </div>
-                <ul className={styles.guardNotes}>
-                  <li>
-                    <LockIcon size={14} aria-hidden="true" />
-                    <span>Explicit consent required before PDFs or health details are processed.</span>
-                  </li>
-                  <li>
-                    <ShieldCheckIcon size={14} aria-hidden="true" />
-                    <span>Escalation gates delivery while keeping the evidence report intact.</span>
-                  </li>
-                </ul>
-                <Link href="/how-it-works" className={styles.walkthroughLink}>
-                  See the 4-stage walkthrough
-                  <ArrowRightIcon size={15} aria-hidden="true" />
-                </Link>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={selected.id}
+                    className="flex flex-col gap-3.5"
+                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+                    animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+                    transition={inspectorTransition}
+                  >
+                    <span className={styles.roleTag}>
+                      <LayersIcon size={13} aria-hidden="true" />
+                      {selected.role}
+                    </span>
+                    <h3 className={styles.inspectorTitle}>{selected.label}</h3>
+                    <p className={styles.inspectorDetail}>{selected.detail}</p>
+                    <div className={styles.moduleLine}>
+                      <span>System component</span>
+                      <span>{selected.file}</span>
+                    </div>
+                    <ul className={styles.guardNotes}>
+                      <li>
+                        <LockIcon size={14} aria-hidden="true" />
+                        <span>Explicit consent required before PDFs or health details are processed.</span>
+                      </li>
+                      <li>
+                        <ShieldCheckIcon size={14} aria-hidden="true" />
+                        <span>Escalation gates delivery while keeping the evidence report intact.</span>
+                      </li>
+                    </ul>
+                    <Link href="/how-it-works" className={styles.walkthroughLink}>
+                      See the 4-stage walkthrough
+                      <ArrowRightIcon size={15} aria-hidden="true" />
+                    </Link>
+                  </motion.div>
+                </AnimatePresence>
               </div>
-            </div>
+            </motion.div>
           ) : (
-            <div
+            <motion.div
+              key="reveal"
               id="observatory-panel-reveal"
               className={styles.revealFrame}
               data-stage={stage}
               role="tabpanel"
               aria-labelledby="observatory-tab-reveal"
               tabIndex={0}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+              animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+              transition={panelTransition}
             >
               <div className={styles.revealBar}>
                 <span className={styles.revealLabel}>assurely · private policy workspace (preview)</span>
@@ -533,8 +636,9 @@ export default function ArchitectureShowcase() {
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
 
         <div className={styles.auditRow} id="trust" aria-label="The audit trail">
@@ -554,5 +658,6 @@ export default function ArchitectureShowcase() {
         </div>
       </div>
     </section>
+    </MotionConfig>
   );
 }

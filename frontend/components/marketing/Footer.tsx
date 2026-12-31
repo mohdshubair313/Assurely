@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { AssurelyMark } from "@/components/brand/AssurelyMark";
 import { ExternalLinkIcon, GithubIcon, SparkBeaconIcon } from "@/components/brand/AssurelyIcons";
+import DitherHorizonFooter from "@/components/ui/DitherHorizonFooter";
 import { GITHUB_URL } from "@/lib/site-config";
 import styles from "./Footer.module.css";
 
 export default function Footer() {
   return (
     <footer className={styles.footer}>
-      <div className={styles.footerMain}>
+      <DitherHorizonFooter />
+      <div className={styles.footerInner}>
+        <div className={styles.footerMain}>
         <div className={styles.brandBlock}>
           <Link href="/" className={styles.brand}>
             <AssurelyMark size={30} animated />
@@ -63,11 +66,11 @@ export default function Footer() {
           </span>
         </div>
       </div>
-      <div className={styles.footerBottom}>
-        <span>Health insurance · India</span>
-        <span>Design preview · Policy examples are unverified</span>
-        <Link href="/workspace" prefetch={false}>Start with your needs ↗</Link>
-        <a href="https://rareui.com" target="_blank" rel="noopener noreferrer">Folder component by Rare UI ↗</a>
+        <div className={styles.footerBottom}>
+          <span>Health insurance · India</span>
+          <span>Design preview · Policy examples are unverified</span>
+          <Link href="/workspace" prefetch={false}>Start with your needs ↗</Link>
+        </div>
       </div>
     </footer>
   );

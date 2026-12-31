@@ -50,11 +50,14 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+  transition:
+    border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.newCaseBtn:hover {
-  border-color: var(--ws-gold, #C79246);
+.newCaseBtn:active {
+  transform: scale(0.98);
 }
 
 .group {
@@ -79,6 +82,7 @@
 }
 
 .item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -94,11 +98,29 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+  transition:
+    background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.item:hover {
-  background: color-mix(in srgb, #66999B 11%, transparent);
+.item:active {
+  transform: scale(0.98);
+}
+
+.activeLens {
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: 999px;
+  background: #C79246;
+  pointer-events: none;
+}
+
+:global([data-theme="dark"]) .activeLens {
+  background: #DFB169;
 }
 
 .itemActive {
@@ -107,18 +129,25 @@
   border-color: rgba(223, 177, 105, 0.35);
 }
 
-.itemActive:hover {
-  background: #2B3A67;
-}
-
 :global([data-theme="dark"]) .itemActive {
-  background: #262930;
+  background: #211E19;
   color: #F7EFE0;
   border-color: rgba(223, 177, 105, 0.42);
 }
 
-:global([data-theme="dark"]) .itemActive:hover {
-  background: #2E323B;
+@media (hover: hover) and (pointer: fine) {
+  .newCaseBtn:hover {
+    border-color: var(--ws-gold, #C79246);
+  }
+  .item:hover {
+    background: color-mix(in srgb, #66999B 11%, transparent);
+  }
+  .itemActive:hover {
+    background: #2B3A67;
+  }
+  :global([data-theme="dark"]) .itemActive:hover {
+    background: #29251F;
+  }
 }
 
 .trustNote {
@@ -180,5 +209,16 @@
   }
   .trustNote {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .newCaseBtn,
+  .item {
+    transition: none;
+  }
+  .newCaseBtn:active,
+  .item:active {
+    transform: none;
   }
 }

@@ -1,0 +1,24 @@
+.horizon {
+  position: relative;
+  width: 100%;
+  height: 56px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  line-height: 0;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+}
+
+@media (max-width: 650px) {
+  .horizon {
+    height: 44px;
+  }
+}

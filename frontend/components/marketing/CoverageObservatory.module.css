@@ -6,16 +6,16 @@
 .observatory h2 em { color: #52759e; font-weight: 400; }
 .introText { max-width: 340px; font-size: 14px; line-height: 1.9; color: var(--landing-muted); }
 .experience { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); border: 1px solid var(--landing-line); border-radius: 26px; overflow: clip; background: var(--landing-paper); }
-.modelColumn { position: relative; color: #fff0ce; background: radial-gradient(ellipse at 45% 42%, #24569b, #0a2b60 75%); min-width: 0; display: flex; flex-direction: column; }
+.modelColumn { position: relative; color: #fff0ce; background: radial-gradient(ellipse at 45% 42%, #2B251D, #12110F 75%); min-width: 0; display: flex; flex-direction: column; }
 .modelColumn::before { content: none; }
 .sceneCaption { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: .12em; padding: 28px 28px 0; position: relative; color: #f0dfb8; }
 .sceneRule { width: 18px; height: 1px; background: rgba(237, 198, 136, 0.72); flex-shrink: 0; }
-.scene { position: relative; width: 100%; height: 480px; isolation: isolate; cursor: grab; background: radial-gradient(ellipse 68% 60% at 50% 48%, rgba(73, 106, 129, 0.34), rgba(16, 23, 42, 0.4) 76%); }
+.scene { position: relative; width: 100%; height: 480px; isolation: isolate; cursor: grab; background: radial-gradient(ellipse 68% 60% at 50% 48%, rgba(75, 64, 48, 0.28), rgba(18, 17, 15, 0.48) 76%); }
 .scene:active { cursor: grabbing; }
 .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 380ms cubic-bezier(.23, 1, .32, 1); }
 .scene[data-scene-status="ready"] canvas { opacity: 1; }
 .scene[data-scene-status="fallback"] canvas { display: none; }
-.sceneStatus { position: absolute; right: 18px; bottom: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(247, 239, 224, 0.16); background: rgba(16, 23, 42, 0.56); font-family: var(--font-ibm-plex-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: .08em; color: #e8eef4; pointer-events: none; z-index: 2; backdrop-filter: blur(6px); }
+.sceneStatus { position: absolute; right: 18px; bottom: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(247, 239, 224, 0.16); background: rgba(18, 17, 15, 0.68); font-family: var(--font-ibm-plex-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: .08em; color: #ece6d8; pointer-events: none; z-index: 2; backdrop-filter: blur(6px); }
 .blueprint { width: 100%; height: 100%; display: block; }
 .loadingStage { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; pointer-events: none; }
 .loadingGlow { position: absolute; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(circle, rgba(134, 200, 237, 0.2), rgba(231, 196, 126, 0.08) 46%, transparent 72%); animation: observatoryPulse 2.4s ease-in-out infinite; }

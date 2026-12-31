@@ -21,8 +21,8 @@
 :global([data-theme="dark"]) .heroBand,
 :global(.dark) .heroBand {
   background:
-    radial-gradient(ellipse at 90% 10%, rgba(114, 188, 169, 0.16), transparent 60%),
-    linear-gradient(135deg, #121315 0%, #1C1E22 100%);
+    radial-gradient(ellipse at 90% 10%, rgba(114, 188, 169, 0.14), transparent 60%),
+    linear-gradient(135deg, #121315 0%, #191612 100%);
   border-color: rgba(223, 177, 105, 0.24);
 }
 
@@ -62,6 +62,11 @@
   color: #D9E2EA;
 }
 
+:global([data-theme="dark"]) .lede,
+:global(.dark) .lede {
+  color: #B7B5AA;
+}
+
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -94,6 +99,14 @@
   background: transparent;
   color: var(--ws-ink);
   cursor: pointer;
+  transition:
+    background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.noticeDismiss:active {
+  transform: scale(0.97);
 }
 
 .subCard,
@@ -108,7 +121,7 @@
 
 .subCard {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr);
   gap: 20px;
   align-items: center;
 }
@@ -160,22 +173,102 @@
 
 .statBox {
   display: grid;
-  gap: 4px;
-  padding: 12px 13px;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px 13px 12px;
   border-radius: 14px;
   border: 1px solid var(--ws-line);
   background: var(--canvas);
 }
 
+.statTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.quotaDonut {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  transform: rotate(-90deg);
+}
+
+.quotaTrack {
+  fill: none;
+  stroke: var(--ws-line);
+}
+
+.quotaArc {
+  fill: none;
+  stroke-linecap: round;
+  transition:
+    stroke-dashoffset 260ms cubic-bezier(0.23, 1, 0.32, 1),
+    stroke 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.statMeta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.statLabelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
 .statBox span {
   font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
   font-size: 11px;
+  line-height: 1.25;
   color: var(--ws-muted);
 }
 
-.statBox strong {
+.statPct {
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ws-muted);
+  flex-shrink: 0;
+}
+
+.statValue {
   font-size: 13.5px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
   color: var(--ws-ink);
+  overflow-wrap: anywhere;
+}
+
+.dotMeter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dotMeter i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.dotEmpty {
+  background: color-mix(in srgb, var(--ws-line) 78%, transparent);
+}
+
+.dotActive {
+  background: #66999B;
 }
 
 .manageCard {
@@ -258,6 +351,7 @@
   border-radius: 20px;
   border: 1px solid var(--ws-line);
   background: var(--ws-surface);
+  transition: border-color 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .planFeatured {
@@ -295,6 +389,7 @@
   font-family: var(--font-dm-serif), Georgia, serif;
   font-size: 30px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--ws-ink);
 }
 
@@ -350,6 +445,19 @@
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+  transition:
+    background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.planBtn:active:not(:disabled),
+.planBtnPrimary:active:not(:disabled),
+.dangerBtn:active:not(:disabled),
+.dangerBtnSolid:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .planBtn {
@@ -458,6 +566,7 @@
   padding: 10px 12px;
   border-bottom: 1px solid var(--ws-line);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .invoiceTable th {
@@ -495,6 +604,49 @@
   color: var(--ws-ink);
   font-size: 12px;
   cursor: pointer;
+  transition:
+    background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.receiptLinkBtn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .noticeDismiss:hover,
+  .receiptLinkBtn:hover:not(:disabled) {
+    border-color: var(--gold);
+    background: var(--ws-gold-soft);
+  }
+
+  .planBtn:hover:not(:disabled) {
+    border-color: var(--gold);
+    background: color-mix(in srgb, var(--ws-gold-soft) 55%, transparent);
+  }
+
+  .planBtnPrimary:hover:not(:disabled) {
+    background: #1F2B4E;
+  }
+
+  :global([data-theme="dark"]) .planBtnPrimary:hover:not(:disabled),
+  :global(.dark) .planBtnPrimary:hover:not(:disabled) {
+    background: #E9C483;
+  }
+
+  .dangerBtn:hover:not(:disabled) {
+    border-color: #9E4738;
+    background: rgba(158, 71, 56, 0.1);
+  }
+
+  .dangerBtnSolid:hover:not(:disabled) {
+    background: #883B2E;
+  }
+
+  .planCard:hover {
+    border-color: color-mix(in srgb, var(--gold) 55%, var(--ws-line));
+  }
 }
 
 /* Printable Invoice Receipt Modal */
@@ -512,6 +664,7 @@
   width: min(640px, 100%);
   max-height: 92vh;
   overflow-y: auto;
+  transform-origin: center;
   background: #FFFCF5;
   color: #1B2542;
   border-radius: 18px;
@@ -592,6 +745,7 @@
   justify-content: space-between;
   gap: 12px;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .receiptTotal {
@@ -613,21 +767,49 @@
   gap: 10px;
 }
 
+@media (max-width: 1080px) {
+  .subCard {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
-  .subCard,
   .planGrid,
   .policyGrid {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .subStats,
   .receiptMeta {
     grid-template-columns: 1fr;
   }
   .heroBand {
     padding: 24px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .noticeDismiss,
+  .quotaArc,
+  .dotMeter i,
+  .planCard,
+  .planBtn,
+  .planBtnPrimary,
+  .dangerBtn,
+  .dangerBtnSolid,
+  .receiptLinkBtn {
+    transition: none;
+  }
+
+  .noticeDismiss:active,
+  .planBtn:active:not(:disabled),
+  .planBtnPrimary:active:not(:disabled),
+  .dangerBtn:active:not(:disabled),
+  .dangerBtnSolid:active:not(:disabled),
+  .receiptLinkBtn:active:not(:disabled) {
+    transform: none;
   }
 }
 
@@ -639,10 +821,14 @@
     position: static;
     background: transparent;
     padding: 0;
+    opacity: 1 !important;
+    transform: none !important;
   }
   .receiptSheet {
     max-height: none;
     box-shadow: none;
     border: 1px solid #CFCBB4;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

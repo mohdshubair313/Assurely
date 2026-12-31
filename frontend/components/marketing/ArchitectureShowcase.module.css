@@ -1,11 +1,11 @@
-/* Full-bleed Deep Slate Navy showcase band — editorial rhythm, zero box soup */
+/* Full-bleed Warm Charcoal / Obsidian showcase band — editorial rhythm, zero blue cast */
 
 .band {
   width: 100%;
   background:
-    radial-gradient(ellipse 58% 60% at 14% 0%, rgba(102, 153, 155, 0.2), transparent 65%),
-    radial-gradient(ellipse 46% 52% at 88% 100%, rgba(223, 177, 105, 0.14), transparent 62%),
-    linear-gradient(180deg, #1B2542 0%, #233054 54%, #1A233E 100%);
+    radial-gradient(ellipse 58% 60% at 14% 0%, rgba(223, 177, 105, 0.1), transparent 65%),
+    radial-gradient(ellipse 46% 52% at 88% 100%, rgba(179, 175, 143, 0.08), transparent 62%),
+    linear-gradient(180deg, #121315 0%, #191612 52%, #121315 100%);
   color: #F7EFE0;
   padding-block: 76px 68px;
   border-block: 1px solid rgba(223, 177, 105, 0.18);
@@ -69,7 +69,7 @@
   margin: 0;
   font-size: 15px;
   line-height: 1.65;
-  color: #D1DCE8;
+  color: #D2CCC0;
   max-width: 58ch;
 }
 
@@ -78,7 +78,7 @@
   padding: 4px;
   border-radius: 999px;
   border: 1px solid rgba(247, 239, 224, 0.18);
-  background: rgba(16, 23, 42, 0.55);
+  background: rgba(18, 17, 15, 0.62);
 }
 
 .switchBtn {
@@ -87,7 +87,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #CBD7E4;
+  color: #C9C3B5;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -100,7 +100,7 @@
 
 .switchBtnActive {
   background: #F7EFE0;
-  color: #1B2542;
+  color: #161411;
 }
 
 .switchBtn:focus-visible {
@@ -111,7 +111,7 @@
 .stagePanel {
   border-radius: 20px;
   border: 1px solid rgba(247, 239, 224, 0.14);
-  background: rgba(16, 23, 42, 0.36);
+  background: rgba(20, 18, 15, 0.52);
   overflow: clip;
 }
 
@@ -178,7 +178,7 @@
 
 .toolbarHint {
   font-size: 12px;
-  color: #CBD7E4;
+  color: #C9C3B5;
 }
 
 .toolbarActions {
@@ -192,7 +192,7 @@
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid rgba(247, 239, 224, 0.22);
-  background: rgba(27, 37, 66, 0.72);
+  background: rgba(34, 30, 24, 0.82);
   color: #F7EFE0;
   font-size: 12px;
   font-weight: 600;
@@ -207,7 +207,7 @@
   height: 38px;
   border-radius: 999px;
   border: 1px solid rgba(247, 239, 224, 0.22);
-  background: rgba(27, 37, 66, 0.72);
+  background: rgba(34, 30, 24, 0.82);
   color: #F7EFE0;
   cursor: pointer;
   transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
@@ -245,7 +245,7 @@
   width: fit-content;
   border-radius: 999px;
   border: 1px solid rgba(247, 239, 224, 0.16);
-  background: rgba(16, 23, 42, 0.55);
+  background: rgba(18, 17, 15, 0.62);
 }
 
 .chapterBtn {
@@ -254,7 +254,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #CBD7E4;
+  color: #C9C3B5;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -263,7 +263,7 @@
 
 .chapterBtnActive {
   background: #DFB169;
-  color: #1B2542;
+  color: #161411;
 }
 
 .chapterBody {
@@ -285,7 +285,7 @@
   gap: 10px;
   font-size: 13px;
   line-height: 1.5;
-  color: #D9E4EF;
+  color: #DED9CD;
 }
 
 .chapterList span {
@@ -319,7 +319,7 @@
   flex-wrap: wrap;
   gap: 10px 18px;
   font-size: 12px;
-  color: #CBD7E4;
+  color: #C9C3B5;
 }
 
 .houseLegend span {
@@ -410,9 +410,9 @@
   height: 132px;
   border-radius: 999px;
   text-align: center;
-  background: radial-gradient(circle at 34% 28%, #3A507A 0%, #1B2542 100%);
+  background: radial-gradient(circle at 34% 28%, #3B3224 0%, #191612 100%);
   border: 1px solid rgba(223, 177, 105, 0.52);
-  box-shadow: 0 0 44px rgba(102, 153, 155, 0.25);
+  box-shadow: 0 0 44px rgba(223, 177, 105, 0.16);
 }
 
 .hub strong {
@@ -438,7 +438,7 @@
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid rgba(247, 239, 224, 0.24);
-  background: #1B2542;
+  background: #1A1713;
   color: #F7EFE0;
   font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
   font-size: 11px;
@@ -462,7 +462,7 @@
 
 .nodeActive {
   background: #F7EFE0;
-  color: #1B2542;
+  color: #161411;
   border-color: #DFB169;
   box-shadow: 0 0 0 3px rgba(223, 177, 105, 0.24);
 }
@@ -505,7 +505,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.65;
-  color: #D1DCE8;
+  color: #D2CCC0;
 }
 
 .moduleLine {
@@ -516,9 +516,9 @@
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid rgba(247, 239, 224, 0.14);
-  background: rgba(16, 23, 42, 0.45);
+  background: rgba(18, 17, 15, 0.56);
   font-size: 12px;
-  color: #B9C8D9;
+  color: #BDB6A6;
 }
 
 .moduleLine code {
@@ -535,7 +535,7 @@
   gap: 8px;
   font-size: 13px;
   line-height: 1.48;
-  color: #C7D4E2;
+  color: #CEC8B9;
 }
 
 .guardNotes li {
@@ -582,7 +582,7 @@
 .revealLabel {
   font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
   font-size: 12px;
-  color: #CBD7E4;
+  color: #C9C3B5;
 }
 
 .replayBtn {
@@ -620,7 +620,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background: #1B2542;
+  background: #161411;
   color: #F7EFE0;
   font-family: var(--font-dm-serif), Georgia, serif;
   font-size: 28px;
@@ -675,12 +675,12 @@
   padding: 10px 12px;
   border-radius: 10px;
   font-size: 13px;
-  color: #C7D4E2;
+  color: #CEC8B9;
 }
 
 .railItemActive {
   background: #F7EFE0;
-  color: #1B2542;
+  color: #161411;
   font-weight: 600;
 }
 
@@ -719,7 +719,7 @@
   max-width: 58ch;
   font-size: 15px;
   line-height: 1.6;
-  color: #D1DCE8;
+  color: #D2CCC0;
 }
 
 .previewFoot {
@@ -769,7 +769,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.58;
-  color: #CBD7E4;
+  color: #C9C3B5;
 }
 
 @media (hover: hover) and (pointer: fine) {

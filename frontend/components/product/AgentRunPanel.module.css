@@ -10,11 +10,53 @@
 }
 
 .runHead {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-bottom: 8px;
+}
+
+.runShimmer {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(199, 146, 70, 0.14);
+}
+
+.runShimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  opacity: 0.35;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, #C79246 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: run-shimmer-sweep 1.4s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+
+:global([data-theme="dark"]) .runShimmer {
+  background: rgba(223, 177, 105, 0.16);
+}
+
+:global([data-theme="dark"]) .runShimmer::after {
+  background: linear-gradient(90deg, transparent 0%, #DFB169 50%, transparent 100%);
+}
+
+@keyframes run-shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
 }
 
 .runTitleGroup {
@@ -79,6 +121,11 @@
   background: rgba(199, 146, 70, 0.22);
 }
 
+:global([data-theme="dark"]) .badgeActive {
+  color: #161512;
+  background: #DFB169;
+}
+
 :global([data-theme="dark"]) .badgeDone {
   color: #B4D7D8;
 }
@@ -104,6 +151,9 @@
   border-radius: 13px;
   border: 1px solid var(--ws-line, rgba(43, 58, 103, 0.14));
   background: color-mix(in srgb, #B3AF8F 8%, var(--ws-surface, #FCFBF7));
+  transition:
+    border-color 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .stage_done {
@@ -119,6 +169,11 @@
 .stage_active {
   border-color: #2B3A67;
   background: rgba(43, 58, 103, 0.08);
+}
+
+:global([data-theme="dark"]) .stage_active {
+  border-color: #DFB169;
+  background: rgba(223, 177, 105, 0.1);
 }
 
 .stageIcon {
@@ -233,6 +288,21 @@
   gap: 6px;
 }
 
+.logDetails[open] .logList {
+  animation: log-list-enter 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes log-list-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .logRow {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) auto;
@@ -289,5 +359,20 @@
   }
   .logState {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stageItem {
+    transition: none;
+  }
+  .runShimmer::after {
+    animation: none;
+    transform: none;
+    width: 100%;
+    opacity: 0.25;
+  }
+  .logDetails[open] .logList {
+    animation: none;
   }
 }
